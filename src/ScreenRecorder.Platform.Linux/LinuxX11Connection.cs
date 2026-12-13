@@ -65,6 +65,8 @@ internal sealed class LinuxX11Connection:IDisposable
         [DllImport(C,EntryPoint="xcb_create_window_checked")]internal static extern Cookie Window(IntPtr c,byte depth,uint window,uint parent,short x,short y,ushort width,ushort height,ushort border,ushort @class,uint visual,uint mask,uint[] values);
         [DllImport(C,EntryPoint="xcb_map_window_checked")]internal static extern Cookie Map(IntPtr c,uint window);
         [DllImport(C,EntryPoint="xcb_unmap_window_checked")]internal static extern Cookie Unmap(IntPtr c,uint window);
+        [DllImport(C,EntryPoint="xcb_change_property_checked")]internal static extern Cookie ChangeProperty(IntPtr c,byte mode,uint window,uint atom,uint type,byte format,uint count,ref uint value);
+        [DllImport(C,EntryPoint="xcb_delete_property_checked")]internal static extern Cookie DeleteProperty(IntPtr c,uint window,uint atom);
         [DllImport(C,EntryPoint="xcb_configure_window_checked")]internal static extern Cookie Configure(IntPtr c,uint window,ushort mask,uint[] values);
         [DllImport(C,EntryPoint="xcb_query_pointer")]internal static extern Cookie Pointer(IntPtr c,uint window);
         [DllImport(C,EntryPoint="xcb_query_pointer_reply")]internal static extern IntPtr PointerReply(IntPtr c,Cookie cookie,out IntPtr error);

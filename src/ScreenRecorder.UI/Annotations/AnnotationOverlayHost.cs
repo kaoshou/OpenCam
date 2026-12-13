@@ -44,6 +44,18 @@ internal sealed class AnnotationOverlayHost:IAnnotationHost
         _toolbar.Closed+=(_,_)=>Dispose();
         Document.Changed+=OnDocumentChanged;
     }
+    // Managed X11 windows can be reparented by the window manager. A stacking
+    // hint on the client alone cannot keep controls above an active drawing surface.
+    private void SetX11ToolbarParents(bool drawing)
+    {
+        if (!ScreenRecorder.Platform.Linux.LinuxX11InputPolicy.IsX11 ||
+            _overlay.TryGetPlatformHandle() is not { HandleDescriptor: "XID" } surface) return;
+        var parent = drawing ? surface.Handle : 0;
+        foreach (var window in new Window?[] { _toolbar, _recordingMonitor?.Invoke() })
+            if (window?.TryGetPlatformHandle() is { HandleDescriptor: "XID" } control)
+                ScreenRecorder.Platform.Linux.LinuxX11InputPolicy.TrySetToolbarParent(control.Handle, parent);
+    }
+
     private void RaiseDrawingControls()
     {
         if (_recordingMonitor?.Invoke() is { IsVisible: true } monitor)
@@ -112,6 +124,7 @@ internal sealed class AnnotationOverlayHost:IAnnotationHost
         if(drawing&&!_overlay.IsVisible){_overlay.Show();_overlay.Position=_origin;}
         if(!_setInteractive(_overlay,drawing))throw new InvalidOperationException("Cannot switch native annotation input policy");
         _toolbar.SetMode(drawing);
+        SetX11ToolbarParents(drawing);
         if(drawing){_overlay.Activate();_canvas.Focus();_presentation?.Hide();}
         else if(_presentation is not null){_presentation.Update(_canvas,_size,_origin,_scale);_overlay.Hide();}
         RaiseDrawingControls();
@@ -123,6 +136,7 @@ internal sealed class AnnotationOverlayHost:IAnnotationHost
         _canvas.Interactive=false;Document.Cancel();
         if(!_setInteractive(_overlay,false))throw new InvalidOperationException("Cannot release annotation input");
         _toolbar.SetMode(false);_paused=paused;
+        SetX11ToolbarParents(false);
         if(paused){_toolbar.Hide();_overlay.Hide();_presentation?.Hide();}
         else
         {
@@ -170,6 +184,7 @@ internal sealed class AnnotationOverlayHost:IAnnotationHost
     public void Dispose()
     {
         if(_closed)return;_closed=true;
+        SetX11ToolbarParents(false);
         if(_shown)_lastToolbarPosition=_toolbar.Position;
         Document.Changed-=OnDocumentChanged;
         _canvas.Dispose();
