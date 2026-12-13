@@ -54,7 +54,7 @@ export const content = {
     featuresTitle: '簡單上手，細節也到位。',
     features: [
       ['01', '指定螢幕或自訂區域', '辨識每台顯示器，或用透明、可調整的選取框圈出錄影範圍。'],
-      ['02', '分開監看兩種聲音', '系統聲音與麥克風可獨立開關；分別顯示即時音量波形。可開啟麥克風連續無聲 30 秒提醒，提示不會中斷錄影。'],
+      ['02', '分開監看兩種聲音', '系統聲音與麥克風各有即時音量表。啟用錄影監看列後，縮小主視窗也能查看音量與錄影時間。可開啟麥克風連續無聲 30 秒提醒，提示不會中斷錄影。'],
       ['03', '時間軸剪輯', '用縮圖與波形定位，分割、裁剪、刪除範圍並重排片段。'],
       ['04', '保存專案，下次續錄', '可只儲存專案、不輸出 MP4；日後重新開啟，再追加錄影與編輯。'],
       ['05', '防誤關與自動回退', '錄影中關閉視窗會先提醒；硬體編碼不可用時可回退 CPU。'],
@@ -107,7 +107,7 @@ export const content = {
     featuresTitle: 'Easy to start. Ready for the details.',
     features: [
       ['01', 'Display or custom region', 'Identify every connected display, or frame a region with the transparent, resizable selector.'],
-      ['02', 'Monitor audio separately', 'Switch audio sources independently and see separate live levels. Optional warnings after 30 seconds of microphone silence never interrupt recording.'],
+      ['02', 'Monitor audio separately', 'See separate live levels for system audio and the microphone. Enable the recording monitor to see levels and elapsed time with the main window minimized. Optional warnings after 30 seconds of microphone silence never interrupt recording.'],
       ['03', 'Timeline editing', 'Locate content with thumbnails and waveforms, then split, trim, delete ranges and reorder clips.'],
       ['04', 'Save now, record again later', 'Save a project without exporting MP4, reopen it later and append more recordings.'],
       ['05', 'Close protection and fallback', 'Closing during recording prompts a warning; unavailable hardware encoding can fall back to CPU.'],

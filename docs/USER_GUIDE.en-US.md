@@ -1,8 +1,8 @@
 # OpenCam Complete User Guide (English)
 
-> This guide covers OpenCam v1.3.2: retaining v1.3.0 recording, video import, editing and export with direct recovery location selection and faster export of compatible whole clips with PCM audio. Linux is Beta. v1.2.1 does not include the new precision and range-playback controls. Use the website's currently published version for downloads.
+> This guide covers OpenCam v1.4.0, including the optional recording monitor. Linux is Beta.
 
-## Recording monitor (development build)
+## Recording monitor
 
 Enable **Show monitor bar while recording** in Settings. Once recording starts, the bar shows elapsed time and levels for the selected audio sources even when you minimize the main window. Select **Screen annotations** to access the drawing tools, or use the pause and resume button to control the recording.
 
