@@ -11,6 +11,7 @@ OpenCam 是 Windows、macOS 與 Linux（Beta）桌面螢幕錄影工具，讓你
 
 - 新增選用的錄影監看列。開啟「設定 → 錄影時顯示監看列」，縮小主視窗後，仍可查看錄影時間與已選音源的即時音量。
 - 從監看列即可暫停、繼續或開啟螢幕註記。點圖釘保持展開，從「更多操作」可隱藏監看列或停止錄影。
+- 修正 macOS 版因缺少 PNG 調色盤編碼器而無法匯出 GIF 的問題。
 
 [v1.4.0 完整更新說明](docs/releases/v1.4.0.md)
 
@@ -157,6 +158,7 @@ OpenCam is a desktop screen recorder for Windows, macOS and Linux (Beta). Record
 
 - Enable **Show monitor bar while recording** in Settings to see elapsed time and live levels for the selected audio sources while the main window is minimized.
 - Pause, resume or open screen annotations from the bar. Pin it to keep it expanded, or open **More actions** to hide it or stop recording.
+- Fixed GIF export on macOS when the bundled tools could not encode the PNG palette.
 
 [Full v1.4.0 notes](docs/releases/v1.4.0.md)
 

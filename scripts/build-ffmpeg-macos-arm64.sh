@@ -70,6 +70,7 @@ PKG_CONFIG_PATH="$dependency_prefix/lib/pkgconfig" ./configure \
   --disable-ffplay \
   --enable-gpl \
   --enable-libx264 \
+  --enable-zlib \
   --enable-videotoolbox \
   --enable-audiotoolbox \
   --enable-avfoundation \
@@ -91,6 +92,11 @@ for executable in ffmpeg ffprobe; do
     fail "$executable does not target macOS ${deployment_target}"
   fi
 done
+
+# GIF export writes the generated palette as PNG before reading it back.
+"$output_dir/ffmpeg" -nostdin -v error -f lavfi -i color=s=16x16:r=1:d=1 \
+  -vf palettegen -frames:v 1 -c:v png -f image2pipe "$build_root/palette.png"
+"$output_dir/ffmpeg" -nostdin -v error -i "$build_root/palette.png" -frames:v 1 -f null -
 
 notice_dir="$output_dir/ffmpeg-notices"
 mkdir -p "$notice_dir/sources"

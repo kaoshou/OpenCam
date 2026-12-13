@@ -4,8 +4,8 @@
   "reviewedBy": "OpenCam v1.4.0 dependency source and packaging inventory review 2026-12-14",
   "deliveryManifest": "SOURCE-COVERAGE.json",
   "checks": [
-    "Compared with v1.3.2, recording monitor and X11 window management changes use existing dependencies. The pinned third-party inputs, native capture sources and source packaging recipes are unchanged. Verify the actual delivered archives before publication.",
-    "OBS and macOS media source locks and build recipes remain unchanged from v1.2.1. Windows media uses official zlib 1.4 source and its published SHA-256; all other pinned inputs and the build recipe are unchanged. Actual archives must pass hash and recipe verification before publication.",
+    "The recording monitor and X11 stacking changes use existing dependencies. Pinned OBS, x264 and FFmpeg source inputs match v1.3.2.",
+    "The macOS media recipe now explicitly links the macOS system zlib for PNG palette encoding and decoding. The delivery includes the revised recipe. Windows and Linux media recipes are unchanged. Verify all delivered archives and hashes before publication.",
     "OpenCam modifications are supplied by the matching immutable release commit and GitHub source archive.",
     "The consolidated corresponding-source archive retains the original verified OBS, Windows media, macOS media and Linux source archives together with their provenance and checksum manifests.",
     "Linux source delivery and both Linux binaries must match the original Linux packaging checksum manifest before consolidation.",
