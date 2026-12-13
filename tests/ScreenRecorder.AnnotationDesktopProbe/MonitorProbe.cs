@@ -42,7 +42,9 @@ public sealed class MonitorProbe : Application
             await ProbeApp.Native.Click(point);
         else
         {
-            using var click = Process.Start("xdotool", $"mousemove {point.X} {point.Y} click 1")!;
+            var top = (Window)TopLevel.GetTopLevel(control)!;
+            Console.WriteLine($"Click {control.Name} point={point}, control={control.Bounds}, window={top.Position} {top.Bounds}, target={top.TryGetPlatformHandle()?.Handle}");
+            using var click = Process.Start("xdotool", $"mousemove {point.X} {point.Y} sleep 0.3 getmouselocation mousedown 1 sleep 0.1 mouseup 1")!;
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await click.WaitForExitAsync(deadline.Token);
             if (click.ExitCode != 0) throw new IOException("Desktop input failed.");
@@ -74,6 +76,14 @@ public sealed class MonitorProbe : Application
         var bar = main.CurrentMonitorBar ?? throw new Exception("Monitor did not appear.");
         if (main.WindowState != WindowState.Minimized || !bar.IsVisible) throw new Exception("Minimize failed.");
         var more = bar.FindControl<ToggleButton>("More")!;
+        if (OperatingSystem.IsLinux())
+        {
+            Directory.CreateDirectory(output);
+            using var grab = Process.Start("ffmpeg", $"-loglevel error -f x11grab -i {Environment.GetEnvironmentVariable("DISPLAY")} -frames:v 1 {Path.Combine(output,"baseline.png")}")!;
+            await grab.WaitForExitAsync();
+            using var tree = Process.Start("xwininfo", "-root -tree")!;
+            await tree.WaitForExitAsync();
+        }
         await Click(more);
         if (more.IsChecked != true) throw new Exception("More did not receive baseline click.");
         await Click(bar.FindControl<Button>("Annotations")!);
