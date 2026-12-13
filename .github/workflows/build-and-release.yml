@@ -129,7 +129,7 @@ jobs:
         cache: npm
         cache-dependency-path: website/package-lock.json
     - name: Install FFmpeg test prerequisites
-      run: brew install ffmpeg
+      uses: ./.github/actions/macos-test-media
     - name: Record test environment
       run: node scripts/collect-test-environment.mjs
     - name: Test macOS-compatible solution

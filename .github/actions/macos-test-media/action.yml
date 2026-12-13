@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Use OpenCam macOS media tools for tests
+description: Test with the same FFmpeg and ffprobe recipe as the Apple Silicon package.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      id: media
+      with:
+        path: ${{ runner.temp }}/opencam-test-media
+        key: macos15-arm64-test-media-${{ hashFiles('scripts/build-ffmpeg-macos-arm64.sh') }}
+    - if: steps.media.outputs.cache-hit != 'true'
+      shell: bash
+      run: bash scripts/build-ffmpeg-macos-arm64.sh "$RUNNER_TEMP/opencam-test-media"
+    - shell: bash
+      run: |
+        "$RUNNER_TEMP/opencam-test-media/ffmpeg" -version
+        "$RUNNER_TEMP/opencam-test-media/ffprobe" -version
+        echo "$RUNNER_TEMP/opencam-test-media" >> "$GITHUB_PATH"
