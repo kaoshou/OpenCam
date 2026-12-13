@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const blockingSeverities = new Set(['high', 'critical']);
 
@@ -97,6 +98,18 @@ if (result.error) {
 if (result.status !== 0) {
   process.stdout.write(result.stdout ?? '');
   process.stderr.write(result.stderr ?? '');
+  // Registration pages can fail while NuGet's independent vulnerability feed is healthy.
+  if (/response status code[^\n]*\b5\d\d\b/i.test((result.stderr ?? '') + (result.stdout ?? ''))) {
+    console.error('Package metadata unavailable. Running NuGet restore audit for all dependencies.');
+    const audit = spawnSync('dotnet', [
+      'restore', target, '--force', '--no-http-cache',
+      '--configfile', fileURLToPath(new URL('./nuget-release-audit.config', import.meta.url)),
+      '-p:NuGetAudit=true', '-p:NuGetAuditMode=all', '-p:NuGetAuditLevel=low',
+      '-warnaserror:NU1900,NU1903,NU1904,NU1905',
+    ], { stdio: 'inherit' });
+    if (audit.error) console.error(audit.error.message);
+    process.exit(audit.status ?? 1);
+  }
   process.exit(result.status ?? 1);
 }
 
