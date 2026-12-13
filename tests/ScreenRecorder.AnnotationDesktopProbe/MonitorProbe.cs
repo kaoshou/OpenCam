@@ -76,19 +76,6 @@ public sealed class MonitorProbe : Application
         var bar = main.CurrentMonitorBar ?? throw new Exception("Monitor did not appear.");
         if (main.WindowState != WindowState.Minimized || !bar.IsVisible) throw new Exception("Minimize failed.");
         var more = bar.FindControl<ToggleButton>("More")!;
-        if (OperatingSystem.IsLinux())
-        {
-            Directory.CreateDirectory(output);
-            using var grab = Process.Start("ffmpeg", $"-loglevel error -f x11grab -i {Environment.GetEnvironmentVariable("DISPLAY")} -frames:v 1 {Path.Combine(output,"baseline.png")}")!;
-            await grab.WaitForExitAsync();
-            using var tree = Process.Start("xwininfo", "-root -tree")!;
-            await tree.WaitForExitAsync();
-            foreach (var window in new Window[]{fixture,bar})
-            {
-                using var props = Process.Start("xprop", $"-id {window.TryGetPlatformHandle()!.Handle} _NET_WM_STATE _NET_WM_WINDOW_TYPE _NET_WM_WINDOW_OPACITY")!;
-                await props.WaitForExitAsync();
-            }
-        }
         await Click(more);
         if (more.IsChecked != true) throw new Exception("More did not receive baseline click.");
         await Click(bar.FindControl<Button>("Annotations")!);
@@ -101,7 +88,16 @@ public sealed class MonitorProbe : Application
         var previous = more.IsChecked;
         await Click(more);
         if (more.IsChecked == previous) throw new Exception("Drawing intercepted the monitor click.");
-        Console.WriteLine("PASS: minimized main window, native monitor and annotation click routing.");
+        if (more.IsChecked != true) await Click(more);
+        await Click(bar.FindControl<Button>("HideBar")!);
+        if (main.CurrentMonitorBar != null) throw new Exception("Monitor did not hide.");
+        main.RecallMonitorBar();
+        await Task.Delay(450);
+        bar = main.CurrentMonitorBar ?? throw new Exception("Monitor was not recalled.");
+        more = bar.FindControl<ToggleButton>("More")!;
+        await Click(more);
+        if (more.IsChecked != true) throw new Exception("Recalled monitor did not receive click.");
+        Console.WriteLine("PASS: minimized main window, native monitor and annotation click routing, hide and recall.");
 
         string runtimeRoot = Path.Combine(AppContext.BaseDirectory, "obs-runtime");
         var runtime = ObsRuntime.TryLoad(runtimeRoot) ?? throw new IOException("Packaged runtime missing.");

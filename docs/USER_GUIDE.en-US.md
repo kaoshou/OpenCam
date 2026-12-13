@@ -6,7 +6,7 @@
 
 Enable **Show monitor bar while recording** in Settings. Once recording starts, the bar shows elapsed time and levels for the selected audio sources even when you minimize the main window. Select **Screen annotations** to access the drawing tools, or use the pause and resume button to control the recording.
 
-Drag the timer to move the bar horizontally. An upright, filled pushpin keeps the bar expanded. Select it again to allow automatic collapse. The pin tilts and changes to an outline. Under **More actions**, you can stop recording or hide the bar. To bring it back, choose **Recording monitor** from the OpenCam tray menu. On macOS, a visible bar inside the capture area appears in the video. To keep the capture area clear, hide the bar under **More actions**. On other desktops, check a short recording before an important session.
+Drag the timer to move the bar horizontally. An upright, filled pushpin keeps the bar expanded. Select it again to allow automatic collapse. The pin tilts and changes to an outline. Under **More actions**, you can stop recording or hide the bar. To bring it back, choose **Recording monitor** from the OpenCam tray menu. In tests on macOS and Ubuntu X11, the visible bar appeared in recordings when it was inside the capture area. To keep the capture area clear, hide the bar under **More actions**. On Windows, OpenCam asks Windows Graphics Capture to exclude the bar. Check a short recording before an important session.
 
 ## Screen annotations
 

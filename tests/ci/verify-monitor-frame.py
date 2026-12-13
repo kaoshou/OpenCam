@@ -29,4 +29,6 @@ excluded = all(max(abs(a-b) for a, b in zip(outside, inside)) < 25 for outside, 
 assert visible or excluded, frames
 print("Monitor in MP4:", "visible" if visible else "excluded", frames, flush=True)
 if sys.platform.startswith("linux"):
-    assert visible, "Unexpected capture of X11 fixture"
+    assert visible, "Expected the X11 desktop to include the monitor"
+else:
+    assert excluded, "Expected Windows Graphics Capture to exclude the monitor"

@@ -69,7 +69,9 @@ public partial class MainWindow
                     };
                     _monitorBar = bar;
                 }
+                var opening = !_monitorBar.IsVisible;
                 _monitorBar.Present(alert);
+                if (opening) _annotations?.MonitorShown();
             }
             catch (Exception ex)
             {

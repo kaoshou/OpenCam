@@ -14,6 +14,7 @@ public interface IAnnotationHost:IDisposable
     void TogglePen();
     void SelectTool(AnnotationTool tool);
     void FinishDrawing();
+    void MonitorShown() { }
 }
 
 /// <summary>Optional UI-only lifetime. Never sends recorder commands or creates a process.</summary>
@@ -41,6 +42,7 @@ public sealed class ScreenAnnotationController(Func<CaptureRegion,IAnnotationHos
     public void TogglePen() { EnsureOpen(); if(_host is not null)Guard(()=>_host.TogglePen()); }
     public void SelectTool(AnnotationTool tool) { EnsureOpen(); if(_host is not null)Guard(()=>_host.SelectTool(tool)); }
     public void FinishDrawing() { if(_host is not null)Guard(()=>_host.FinishDrawing()); }
+    internal void MonitorShown() { if (_host is not null) Guard(_host.MonitorShown); }
     private void EnsureOpen() { if(_host is null)Open(); }
     public void Close()
     {

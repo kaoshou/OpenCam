@@ -44,6 +44,13 @@ internal sealed class AnnotationOverlayHost:IAnnotationHost
         _toolbar.Closed+=(_,_)=>Dispose();
         Document.Changed+=OnDocumentChanged;
     }
+    public void MonitorShown()
+    {
+        if (!_canvas.Interactive || _paused || _closed) return;
+        SetX11ToolbarParents(true);
+        RaiseDrawingControls();
+    }
+
     // Managed X11 windows can be reparented by the window manager. A stacking
     // hint on the client alone cannot keep controls above an active drawing surface.
     private void SetX11ToolbarParents(bool drawing)
