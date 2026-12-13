@@ -66,8 +66,8 @@ public sealed class MonitorProbe : Application
         vm.RegionWidth = bounds.Width;
         vm.RegionHeight = bounds.Height;
         var fixture = new Window { Title = "OpenCam monitor test", SystemDecorations = SystemDecorations.None,
-            Background = Brushes.White, Position = work.Position, Width = work.Width/screen.Scaling,
-            Height = work.Height/screen.Scaling, WindowStartupLocation = WindowStartupLocation.Manual };
+            Background = Brushes.White, Position = work.Position, Width = work.Width/screen.Scaling - 16,
+            Height = work.Height/screen.Scaling - 16, WindowStartupLocation = WindowStartupLocation.Manual };
         main.WindowState = WindowState.Minimized;
         fixture.Show();
         await Task.Delay(500);
@@ -83,6 +83,11 @@ public sealed class MonitorProbe : Application
             await grab.WaitForExitAsync();
             using var tree = Process.Start("xwininfo", "-root -tree")!;
             await tree.WaitForExitAsync();
+            foreach (var window in new Window[]{fixture,bar})
+            {
+                using var props = Process.Start("xprop", $"-id {window.TryGetPlatformHandle()!.Handle} _NET_WM_STATE _NET_WM_WINDOW_TYPE _NET_WM_WINDOW_OPACITY")!;
+                await props.WaitForExitAsync();
+            }
         }
         await Click(more);
         if (more.IsChecked != true) throw new Exception("More did not receive baseline click.");

@@ -42,7 +42,7 @@ jobs:
         run: |
           gh release download v1.3.2 -p '*.deb' -O opencam.deb
           sudo apt-get update -qq
-          sudo apt-get install -y ./opencam.deb xvfb xdotool openbox picom ffmpeg dbus-x11
+          sudo apt-get install -y ./opencam.deb xvfb xdotool x11-utils openbox picom ffmpeg dbus-x11
           runtime=$(dpkg-deb -c opencam.deb | awk '$NF ~ /\/obs-runtime\/$/ {print $NF}')
           test -n "$runtime"
           cp -a "/${runtime#./}" probe/obs-runtime
