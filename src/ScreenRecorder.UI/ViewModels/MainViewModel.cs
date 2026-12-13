@@ -353,6 +353,7 @@ public partial class MainViewModel : ObservableObject
     private void ClearUnconfirmedStartup()
     {
         _startupStatusUnconfirmed = false;
+        MonitorAlert = null;
         _unconfirmedStopFailed = false;
         OnPropertyChanged(nameof(CanForceQuitUnconfirmed));
         OnPropertyChanged(nameof(CanPauseOrResume));
@@ -758,6 +759,12 @@ public partial class MainViewModel : ObservableObject
         warningThresholdBytes > 0 &&
         availableBytes <= warningThresholdBytes;
 
+    internal static string? MonitorHealthWarningKey(string status)
+    {
+        if (MatchesFormattedStatus(status, "StatusDiskSpaceWarning")) return "StatusDiskSpaceWarning";
+        return MatchesFormattedStatus(status, "StatusRecorderHealthWarning") ? status : null;
+    }
+
     internal static string ResolveRecorderHealthStatus(
         RecorderTelemetry telemetry,
         string currentStatus)
@@ -1009,6 +1016,9 @@ public partial class MainViewModel : ObservableObject
             _systemAudioVolumePercent = s.SystemAudioVolumePercent;
             _microphoneVolumePercent = s.MicrophoneVolumePercent;
             MinimizeOnRecord = s.MinimizeOnRecord;
+            MonitorBarEnabled = s.MonitorBarEnabled;
+            MonitorBarPinned = s.MonitorBarPinned;
+            MonitorBarOffset = s.MonitorBarOffset;
             MicrophoneSilenceReminderEnabled = s.MicrophoneSilenceReminderEnabled;
             ApplyAnnotationSettings(s);
             Strings.CurrentLanguage = s.Language;
@@ -1228,6 +1238,9 @@ public partial class MainViewModel : ObservableObject
                 CustomOutputDirectory = OutputDirectory,
                 MinimizeOnRecord = MinimizeOnRecord,
                 RecordingPreflightMode = _recordingPreflightMode,
+                MonitorBarEnabled = MonitorBarEnabled,
+                MonitorBarPinned = MonitorBarPinned,
+                MonitorBarOffset = MonitorBarOffset,
                 MicrophoneSilenceReminderEnabled = MicrophoneSilenceReminderEnabled,
                 ScreenAnnotationsEnabled = ScreenAnnotationsEnabled,
                 ScreenAnnotationColor = ScreenAnnotationColor,
@@ -1294,6 +1307,7 @@ public partial class MainViewModel : ObservableObject
         _deleteWorkingFileAfterRemux = newSettings.DeleteWorkingFileAfterSuccessfulRemux;
         _diskWarningThresholdGb = newSettings.DiskWarningThresholdGb;
         _diskCriticalThresholdMb = newSettings.DiskCriticalThresholdMb;
+        MonitorBarEnabled = newSettings.MonitorBarEnabled;
         MicrophoneSilenceReminderEnabled = newSettings.MicrophoneSilenceReminderEnabled;
         MinimizeOnRecord = newSettings.MinimizeOnRecord;
 
@@ -1484,6 +1498,7 @@ public partial class MainViewModel : ObservableObject
 
             if (response.Success)
             {
+                MonitorAlert = null;
                 IsRecording = true;
                 IsPaused = false;
                 StatusMessage = Strings["StatusRecordingActive"];
@@ -1523,6 +1538,7 @@ public partial class MainViewModel : ObservableObject
     {
         ReportRecordingPreparation(RecordingPreparationState.Unconfirmed);
         _startupStatusUnconfirmed = true;
+        MonitorAlert = Strings["MonitorBarChecking"];
         _unconfirmedStopFailed = false;
         IsPreparing = false;
         IsRecording = true;
@@ -2129,6 +2145,8 @@ public partial class MainViewModel : ObservableObject
                     }
                     else
                     {
+                        if (telemetry.State is RecordingState.Failed or RecordingState.Interrupted)
+                            MonitorAlert = Strings["MonitorInterrupted"];
                         // 核心進程已完成或已結束，同步 UI 狀態
                         StatusMessage = ResolveTerminalTelemetryStatus(
                             telemetry,
@@ -2197,6 +2215,7 @@ public partial class MainViewModel : ObservableObject
             _telemetryFailures = 0;
             IsRecording = false;
             IsPaused = false;
+            MonitorAlert = Strings["MonitorBarChecking"];
             StatusMessage = Strings["StatusUnexpectedDisconnect"];
             await CheckRecoverableSessionsAsync();
             _ = RecheckRecoverableSessionsAfterHeartbeatTimeoutAsync();

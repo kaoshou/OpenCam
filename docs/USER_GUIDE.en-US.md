@@ -2,6 +2,12 @@
 
 > This guide covers OpenCam v1.3.2: retaining v1.3.0 recording, video import, editing and export with direct recovery location selection and faster export of compatible whole clips with PCM audio. Linux is Beta. v1.2.1 does not include the new precision and range-playback controls. Use the website's currently published version for downloads.
 
+## Recording monitor (development build)
+
+Enable **Show monitor bar while recording** in Settings. Once recording starts, the bar shows elapsed time and levels for the selected audio sources even when you minimize the main window. Select **Screen annotations** to access the drawing tools, or use the pause and resume button to control the recording.
+
+Drag the timer to move the bar horizontally. An upright, filled pushpin keeps the bar expanded. Select it again to allow automatic collapse. The pin tilts and changes to an outline. Under **More actions**, you can stop recording or hide the bar. To bring it back, choose **Recording monitor** from the OpenCam tray menu. On macOS, a visible bar inside the capture area appears in the video. To keep the capture area clear, hide the bar under **More actions**. On other desktops, check a short recording before an important session.
+
 ## Screen annotations
 
 During recording, open **Screen annotations** to mark the screen with a pen, lines, arrows, rectangles or ellipses. Choose a color and line width, then hold the left mouse button to draw. Hold and drag the eraser to remove whole marks it touches; undo, redo and clear are also available.

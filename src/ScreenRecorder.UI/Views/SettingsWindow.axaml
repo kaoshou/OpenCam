@@ -280,6 +280,8 @@
                             </Grid>
                             <TextBlock Text="{Binding Strings[RecordingPreflightSettingHelp]}"
                                        FontSize="11" Foreground="#64748B" TextWrapping="Wrap" />
+                            <CheckBox IsChecked="{Binding MonitorBarEnabled}" Content="{Binding Strings[MonitorBarSetting]}"/>
+                            <TextBlock Text="{Binding Strings[MonitorBarHint]}" Margin="24,0,0,4" FontSize="11" TextWrapping="Wrap"/>
                             <CheckBox IsChecked="{Binding MicrophoneSilenceReminderEnabled}" Margin="0,2">
                                 <TextBlock Text="{Binding Strings[MicrophoneSilenceReminderSetting]}" FontSize="12" Foreground="#334155" TextWrapping="Wrap" />
                             </CheckBox>

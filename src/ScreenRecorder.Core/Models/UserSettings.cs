@@ -77,6 +77,9 @@ public class UserSettings
                 _recordingPreflightMode = value ? RecordingPreflightMode.StartOnly : RecordingPreflightMode.Disabled;
         }
     }
+    public bool MonitorBarEnabled { get; set; }
+    public bool MonitorBarPinned { get; set; } = true;
+    public double MonitorBarOffset { get; set; } = .5;
     public bool MicrophoneSilenceReminderEnabled { get; set; } = true;
     public bool ScreenAnnotationsEnabled {get;set;}=true;
     public uint ScreenAnnotationColor {get;set;}=0xffe63946;

@@ -16,6 +16,7 @@ internal sealed class AnnotationOverlayHost:IAnnotationHost
     private readonly WindowsAnnotationPresentation? _presentation;
     private readonly Func<Key,KeyModifiers,bool> _finishShortcut;
     private readonly AnnotationToolbar _toolbar;
+    private readonly Func<Window?>? _recordingMonitor;
     private readonly PixelPoint _origin;
     private readonly double _scale;
     private readonly Func<bool> _shortcutAvailable;
@@ -24,8 +25,9 @@ internal sealed class AnnotationOverlayHost:IAnnotationHost
     private static PixelPoint? _lastToolbarPosition;
     public AnnotationDocument Document{get;}
     public event EventHandler? Closed;
-    public AnnotationOverlayHost(Window owner,CaptureRegion region,uint color,double width,Action<uint,double> saveStyle,Func<bool>? shortcutAvailable=null,Func<Window,bool,bool>? setInteractive=null,Func<Key,KeyModifiers,bool>? finishShortcut=null,Func<string,string?>? shortcutText=null)
+    public AnnotationOverlayHost(Window owner,CaptureRegion region,uint color,double width,Action<uint,double> saveStyle,Func<bool>? shortcutAvailable=null,Func<Window,bool,bool>? setInteractive=null,Func<Key,KeyModifiers,bool>? finishShortcut=null,Func<string,string?>? shortcutText=null,Func<Window?>? recordingMonitor=null)
     {
+        _recordingMonitor = recordingMonitor;
         var screen=owner.Screens.ScreenFromPoint(new(region.X,region.Y))??throw new InvalidOperationException("Annotation display unavailable");
         var bounds=screen.Bounds;
         if(region.X<bounds.X||region.Y<bounds.Y||(long)region.X+region.Width>bounds.Right||(long)region.Y+region.Height>bounds.Bottom)
@@ -42,6 +44,21 @@ internal sealed class AnnotationOverlayHost:IAnnotationHost
         _toolbar.Closed+=(_,_)=>Dispose();
         Document.Changed+=OnDocumentChanged;
     }
+    private void RaiseDrawingControls()
+    {
+        if (_recordingMonitor?.Invoke() is { IsVisible: true } monitor)
+            AnnotationNativeWindow.ConfigureToolbar(monitor);
+        if (_toolbar.IsVisible)
+            AnnotationNativeWindow.ConfigureToolbar(_toolbar);
+    }
+
+    private static bool ContainsScreenPoint(Window window, PixelPoint point)
+    {
+        var origin = window.PointToScreen(default);
+        var end = window.PointToScreen(new Point(window.ClientSize.Width, window.ClientSize.Height));
+        return point.X >= origin.X && point.X < end.X && point.Y >= origin.Y && point.Y < end.Y;
+    }
+
     private (Window,AnnotationCanvas) CreateDrawingSurface()
     {
         var canvas=new AnnotationCanvas(Document);
@@ -52,19 +69,18 @@ internal sealed class AnnotationOverlayHost:IAnnotationHost
         AnnotationNativeWindow.ConfigureOverlay(overlay,()=>canvas.Interactive);
         overlay.Closed+=(_,_)=>{if(ReferenceEquals(overlay,_overlay))Dispose();};
         overlay.KeyDown+=(_,e)=>{if(_finishShortcut(e.Key,e.KeyModifiers)){Guard(FinishDrawing);e.Handled=true;}};
-        overlay.Activated+=(_,_)=>{AnnotationNativeWindow.ConfigureToolbar(_toolbar);AnnotationNativeWindow.RaiseExistingPointer();};
+        overlay.Activated+=(_,_)=>{RaiseDrawingControls();AnnotationNativeWindow.RaiseExistingPointer();};
         canvas.PointerPressed+=(_,_)=>AnnotationNativeWindow.RaiseExistingPointer();
         canvas.PointerMoved+=(_,e)=>
         {
             // If a platform raises the drawing surface above the floating toolbar,
             // repair the order as the pointer approaches it, before the next click.
             // Never interrupt an in-progress stroke that owns pointer capture.
-            if(!_toolbar.IsVisible||Document.IsDrawing)return;
-            var point=overlay.PointToScreen(e.GetPosition(overlay));
-            var origin=_toolbar.PointToScreen(default);
-            var end=_toolbar.PointToScreen(new Point(_toolbar.ClientSize.Width,_toolbar.ClientSize.Height));
-            if(point.X>=origin.X&&point.X<end.X&&point.Y>=origin.Y&&point.Y<end.Y)
-                AnnotationNativeWindow.ConfigureToolbar(_toolbar);
+            if (Document.IsDrawing) return;
+            var point = overlay.PointToScreen(e.GetPosition(overlay));
+            if ((_toolbar.IsVisible && ContainsScreenPoint(_toolbar, point)) ||
+                (_recordingMonitor?.Invoke() is { IsVisible: true } monitor && ContainsScreenPoint(monitor, point)))
+                RaiseDrawingControls();
         };
         return(overlay,canvas);
     }
@@ -98,7 +114,7 @@ internal sealed class AnnotationOverlayHost:IAnnotationHost
         _toolbar.SetMode(drawing);
         if(drawing){_overlay.Activate();_canvas.Focus();_presentation?.Hide();}
         else if(_presentation is not null){_presentation.Update(_canvas,_size,_origin,_scale);_overlay.Hide();}
-        AnnotationNativeWindow.ConfigureToolbar(_toolbar);
+        RaiseDrawingControls();
         AnnotationNativeWindow.RaiseExistingPointer();
     }
     public void SetPaused(bool paused)

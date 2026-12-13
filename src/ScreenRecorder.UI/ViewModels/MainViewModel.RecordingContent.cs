@@ -222,6 +222,12 @@ public partial class MainViewModel
         IsPreparing = _openingContent || _content.IsBusy || vm.IsBusy || vm.StatusUnconfirmed || vm.IsExporting || vm.State.Mode == ProjectMode.SavingSegment;
         IsRecording = vm.State.Mode == ProjectMode.Recording;
         IsPaused = vm.State.Mode is ProjectMode.Paused or ProjectMode.SaveFailed;
+        MonitorAlert = vm.StatusUnconfirmed ? Strings["MonitorBarChecking"] : vm.State.Mode switch
+        {
+            ProjectMode.Interrupted => Strings["MonitorInterrupted"],
+            ProjectMode.SaveFailed => Strings["ProjectModeSaveFailed"],
+            _ => null
+        };
         OnPropertyChanged(nameof(PreparationBadgeText));
         if (!IsRecording && vm.State.RecordedSourceBytes is >= 0)
             FileSizeText = $"{vm.State.RecordedSourceBytes.Value / (1024.0 * 1024.0):F1} MB";

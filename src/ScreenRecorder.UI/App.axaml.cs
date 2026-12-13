@@ -210,6 +210,8 @@ public partial class App : Application
         ShowMainWindow();
     }
 
+    public void OnShowMonitorClicked(object? sender, EventArgs e) => _mainWindow?.RecallMonitorBar();
+
     private void ShowMainWindow()
     {
         if (_mainWindow != null)

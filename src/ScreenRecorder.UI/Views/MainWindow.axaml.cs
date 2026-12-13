@@ -30,6 +30,7 @@ public partial class MainWindow : Window
 
         DataContextChanged += (s, e) =>
         {
+            ResetMonitorBar();
             CloseAnnotations();
             if (_identificationViewModel is not null)
             {
@@ -148,6 +149,7 @@ public partial class MainWindow : Window
         CloseAnnotations();
         _displayIdentification.Close();
         _microphoneWarning.Update(false);
+        _monitorBar?.RefreshTargetScreen();
         if (DataContext is MainViewModel vm) vm.MicrophoneWarningOverlayVisible = false;
     }
 
@@ -166,6 +168,12 @@ public partial class MainWindow : Window
 
     private void OnIdentificationViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(MainViewModel.IsRecording) or nameof(MainViewModel.IsPaused) or nameof(MainViewModel.IsPreparing)
+            or nameof(MainViewModel.StatusMessage) or nameof(MainViewModel.MonitorBarEnabled) or nameof(MainViewModel.MonitorAlert) or nameof(MainViewModel.IsMicrophoneSilenceWarningActive))
+            QueueMonitorUpdate();
+        if (e.PropertyName is nameof(MainViewModel.SelectedMonitor) or nameof(MainViewModel.IsCustomRegion)
+            or nameof(MainViewModel.RegionX) or nameof(MainViewModel.RegionY) or nameof(MainViewModel.RegionWidth) or nameof(MainViewModel.RegionHeight))
+            _monitorBar?.RefreshTargetScreen();
         if(e.PropertyName is nameof(MainViewModel.IsRecording) or nameof(MainViewModel.IsPaused) or nameof(MainViewModel.IsPreparing)
             or nameof(MainViewModel.IsRecovering) or nameof(MainViewModel.ScreenAnnotationsEnabled)
             or nameof(MainViewModel.SelectedMonitor) or nameof(MainViewModel.IsCustomRegion)
@@ -193,6 +201,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        ResetMonitorBar();
         CloseAnnotations();
         Screens.Changed -= OnScreensChanged;
         _displayIdentification.Dispose();

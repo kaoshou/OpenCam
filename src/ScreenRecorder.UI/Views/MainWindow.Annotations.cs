@@ -18,33 +18,34 @@ public partial class MainWindow
         if(DataContext is not MainViewModel {CanOpenScreenAnnotations:true} vm)return;
         try
         {
-            if(_annotations is null)
-            {
-                _annotations=new(region=>new AnnotationOverlayHost(this,region,vm.ScreenAnnotationColor,vm.ScreenAnnotationWidth,vm.SaveScreenAnnotationStyle,()=>vm.IsAnnotationHotkeyRegistered,finishShortcut:vm.MatchesAnnotationFinish,shortcutText:vm.GetAnnotationShortcutText));
-                _annotations.Failed+=(_,_)=>vm.ScreenAnnotationNotice=vm.Strings["AnnotationsUnavailable"];
-            }
+            EnsureAnnotationController(vm);
             vm.ScreenAnnotationNotice=null;
-            UpdateAnnotations();_annotations.Open();
+            UpdateAnnotations();_annotations?.Open();
         }
         catch(Exception error){Serilog.Log.Warning(error,"Optional screen annotation entry failed; recording unchanged");CloseAnnotations();}
     }
     private void RunAnnotationCommand(string command)
     {
         if(DataContext is not MainViewModel {CanOpenScreenAnnotations:true} vm)return;
-        if(_annotations is null)
-        {
-            _annotations=new(region=>new AnnotationOverlayHost(this,region,vm.ScreenAnnotationColor,vm.ScreenAnnotationWidth,vm.SaveScreenAnnotationStyle,()=>vm.IsAnnotationHotkeyRegistered,finishShortcut:vm.MatchesAnnotationFinish,shortcutText:vm.GetAnnotationShortcutText));
-            _annotations.Failed+=(_,_)=>vm.ScreenAnnotationNotice=vm.Strings["AnnotationsUnavailable"];
-        }
+        var annotations = EnsureAnnotationController(vm);
         UpdateAnnotations();
         switch(command)
         {
-            case "togglePen":_annotations.TogglePen();break;
-            case "pen":_annotations.SelectTool(AnnotationTool.Pen);break;
-            case "line":_annotations.SelectTool(AnnotationTool.Line);break;
-            case "rectangle":_annotations.SelectTool(AnnotationTool.Rectangle);break;
-            case "ellipse":_annotations.SelectTool(AnnotationTool.Ellipse);break;
+            case "togglePen":annotations.TogglePen();break;
+            case "pen":annotations.SelectTool(AnnotationTool.Pen);break;
+            case "line":annotations.SelectTool(AnnotationTool.Line);break;
+            case "rectangle":annotations.SelectTool(AnnotationTool.Rectangle);break;
+            case "ellipse":annotations.SelectTool(AnnotationTool.Ellipse);break;
         }
+    }
+    private ScreenAnnotationController EnsureAnnotationController(MainViewModel vm)
+    {
+        if(_annotations is null)
+        {
+            _annotations=new(region=>new AnnotationOverlayHost(this,region,vm.ScreenAnnotationColor,vm.ScreenAnnotationWidth,vm.SaveScreenAnnotationStyle,()=>vm.IsAnnotationHotkeyRegistered,finishShortcut:vm.MatchesAnnotationFinish,shortcutText:vm.GetAnnotationShortcutText,recordingMonitor:()=>CurrentMonitorBar));
+            _annotations.Failed+=(_,_)=>vm.ScreenAnnotationNotice=vm.Strings["AnnotationsUnavailable"];
+        }
+        return _annotations;
     }
     private void QueueAnnotationsUpdate()
     {

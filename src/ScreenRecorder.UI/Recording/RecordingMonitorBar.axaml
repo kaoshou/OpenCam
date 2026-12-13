@@ -1,0 +1,94 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ScreenRecorder.UI.ViewModels" x:DataType="vm:MainViewModel"
+        x:Class="ScreenRecorder.UI.Recording.RecordingMonitorBar" Title="{Binding Strings[MonitorBarTitle]}"
+        SizeToContent="WidthAndHeight" SystemDecorations="None" Topmost="True" ShowActivated="False"
+        ShowInTaskbar="False" CanResize="False" WindowStartupLocation="Manual" Background="#122033" RequestedThemeVariant="Dark">
+  <Window.Styles>
+    <Style Selector="TextBlock"><Setter Property="Foreground" Value="#F1F5F9"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style Selector="Button"><Setter Property="Padding" Value="7,4"/><Setter Property="FontSize" Value="12"/></Style>
+    <Style Selector=":is(Button).barAction">
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="ToggleButton.barIcon">
+      <Setter Property="Width" Value="30"/>
+      <Setter Property="Padding" Value="0"/>
+    </Style>
+    <Style Selector="ToggleButton#Pin">
+      <Setter Property="ToolTip.Tip" Value="{Binding Strings[MonitorBarPinAction]}"/>
+    </Style>
+    <Style Selector="ToggleButton#Pin:checked">
+      <Setter Property="ToolTip.Tip" Value="{Binding Strings[MonitorBarUnpinAction]}"/>
+    </Style>
+    <Style Selector="ToggleButton#Pin Path.pinShape">
+      <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+    </Style>
+    <Style Selector="ToggleButton#Pin Canvas">
+      <Setter Property="RenderTransform" Value="rotate(32deg)"/>
+    </Style>
+    <Style Selector="ToggleButton#Pin:checked Path.pinShape">
+      <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+    </Style>
+    <Style Selector="ToggleButton#Pin:checked Canvas">
+      <Setter Property="RenderTransform" Value="rotate(0deg)"/>
+    </Style>
+    <Style Selector="ToggleButton#More Ellipse">
+      <Setter Property="Width" Value="3"/>
+      <Setter Property="Height" Value="3"/>
+      <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+    </Style>
+  </Window.Styles>
+  <StackPanel Margin="6,4" Spacing="4">
+    <WrapPanel Orientation="Horizontal">
+      <Button Name="Summary" Classes="barAction" Background="#23354A" Foreground="White" ToolTip.Tip="{Binding Strings[MonitorBarDrag]}"
+              AutomationProperties.Name="{Binding Strings[MonitorBarTitle]}">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <TextBlock Name="SummaryStatus" Text="{Binding StatusBadgeText}" Foreground="{Binding StatusBadgeTextColor}"/>
+          <TextBlock Text="{Binding ElapsedTimeText}"/>
+        </StackPanel>
+      </Button>
+      <WrapPanel Name="Controls" Orientation="Horizontal">
+        <StackPanel IsVisible="{Binding RecordMicrophone}" Margin="7,0" ToolTip.Tip="{Binding MicrophoneMeterStateText}">
+          <TextBlock FontSize="10" Text="{Binding Strings[AudioMeterMicrophone]}"/>
+          <ItemsControl ItemsSource="{Binding MicrophoneWaveformBars}" Height="12" ClipToBounds="True">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Bottom"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AudioWaveformBar"><Border Width="2" Height="{Binding Height}" Background="#A78BFA"/></DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+        <StackPanel IsVisible="{Binding RecordSystemAudio}" Margin="7,0" ToolTip.Tip="{Binding SystemAudioMeterStateText}">
+          <TextBlock FontSize="10" Text="{Binding Strings[AudioMeterSystem]}"/>
+          <ItemsControl ItemsSource="{Binding SystemWaveformBars}" Height="12" ClipToBounds="True">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Bottom"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AudioWaveformBar"><Border Width="2" Height="{Binding Height}" Background="#2DD4BF"/></DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+        <Button Classes="barAction" Content="{Binding PauseResumeButtonText}" ToolTip.Tip="{Binding PauseResumeTooltipText}"
+                Command="{Binding TogglePauseResumeCommand}" IsEnabled="{Binding CanPauseOrResume}"/>
+        <Button Name="Annotations" Classes="barAction" Margin="3,0,0,0" Content="{Binding Strings[AnnotationsTitle]}" ToolTip.Tip="{Binding ScreenAnnotationsTooltip}"
+                IsVisible="{Binding ScreenAnnotationsEnabled}" IsEnabled="{Binding CanOpenScreenAnnotations}"/>
+        <ToggleButton Name="Pin" Classes="barAction barIcon" Margin="3,0"
+                      AutomationProperties.Name="{Binding Strings[MonitorBarPin]}">
+          <Canvas Width="20" Height="20" RenderTransformOrigin="50%,50%">
+            <Path Classes="pinShape" StrokeThickness="1.5" StrokeJoin="Round" StrokeLineCap="Round"
+                  Data="M6,3 L14,3 L12.5,5 L12.5,9 L15,12 L15,13 L5,13 L5,12 L7.5,9 L7.5,5 Z M10,13 L10,17"/>
+          </Canvas>
+        </ToggleButton>
+        <ToggleButton Name="More" Classes="barAction barIcon" ToolTip.Tip="{Binding Strings[MonitorBarMore]}"
+                      AutomationProperties.Name="{Binding Strings[MonitorBarMore]}">
+          <StackPanel Orientation="Horizontal" Spacing="3">
+            <Ellipse/><Ellipse/><Ellipse/>
+          </StackPanel>
+        </ToggleButton>
+      </WrapPanel>
+    </WrapPanel>
+    <TextBlock Name="Alert" IsVisible="False" TextWrapping="Wrap" Foreground="#FFDC8A"/>
+    <StackPanel Name="Actions" Orientation="Horizontal" IsVisible="False" Spacing="4">
+      <Button Content="{Binding Strings[StopRecording]}" Command="{Binding StopRecordingCommand}" IsEnabled="{Binding CanStopRecording}"/>
+      <Button Name="HideBar" Content="{Binding Strings[MonitorBarHide]}"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

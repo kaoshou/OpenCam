@@ -17,6 +17,8 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args is ["--monitor", _] && Environment.GetEnvironmentVariable("OPENCAM_DISPOSABLE_CI_DESKTOP") == "1")
+            return AppBuilder.Configure<MonitorProbe>().UsePlatformDetect().StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
         if(!OperatingSystem.IsWindows()){Console.WriteLine("SKIP: Windows desktop required");return 0;}
         return AppBuilder.Configure<ProbeApp>().UsePlatformDetect().StartWithClassicDesktopLifetime(args,ShutdownMode.OnExplicitShutdown);
     }
@@ -147,7 +149,7 @@ public sealed class ProbeApp:Application
             File.Delete(path);File.Delete(path+".demote");Native.SetCursorPos(saved.X,saved.Y);
         }
     }
-    private static class Native
+    internal static class Native
     {
         [StructLayout(LayoutKind.Sequential)]internal struct Point{public int X,Y;}
         [StructLayout(LayoutKind.Explicit,Size=40)]private struct Input{[FieldOffset(0)]public uint Type;[FieldOffset(8)]public Mouse Mouse;}
