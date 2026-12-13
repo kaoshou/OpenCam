@@ -28,7 +28,8 @@ $metadata=Join-Path ([IO.Path]::GetTempPath()) ('opencam-crt-'+[Guid]::NewGuid()
 New-Item -ItemType Directory -Path $metadata | Out-Null
 try{
   $license=Join-Path $metadata 'MSVC-2022-LICENSE.docx'
-  Invoke-WebRequest -Uri $licenseUrl -OutFile $license
+  # Keep the original acquisition URL in provenance. The identical pinned terms ship with the source.
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../third-party/windows-crt/MSVC-2022-LICENSE.docx') -Destination $license
   if((Get-FileHash -LiteralPath $license -Algorithm SHA256).Hash.ToLowerInvariant() -cne $licenseHash){throw 'VC license checksum mismatch.'}
   @{schema=1;visualStudioVersion=$vs.installationVersion;edition='Enterprise 2022';toolset=$env:VCToolsVersion;
     source='Visual Studio VC/redist/x64 release CRT';licenseUrl=$licenseUrl;licenseSha256=$licenseHash;files=$evidence} |
