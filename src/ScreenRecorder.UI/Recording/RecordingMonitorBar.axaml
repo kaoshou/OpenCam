@@ -68,7 +68,7 @@
         </StackPanel>
         <Button Classes="barAction" Content="{Binding PauseResumeButtonText}" ToolTip.Tip="{Binding PauseResumeTooltipText}"
                 Command="{Binding TogglePauseResumeCommand}" IsEnabled="{Binding CanPauseOrResume}"/>
-        <Button Name="Annotations" Classes="barAction" Margin="3,0,0,0" Content="{Binding Strings[AnnotationsTitle]}" ToolTip.Tip="{Binding ScreenAnnotationsTooltip}"
+        <Button Name="Annotations" Classes="barAction" Margin="3,0,0,0" Content="{Binding Strings[AnnotationsPen]}" ToolTip.Tip="{Binding Strings[MonitorBarPenHint]}"
                 IsVisible="{Binding ScreenAnnotationsEnabled}" IsEnabled="{Binding CanOpenScreenAnnotations}"/>
         <ToggleButton Name="Pin" Classes="barAction barIcon" Margin="3,0"
                       AutomationProperties.Name="{Binding Strings[MonitorBarPin]}">

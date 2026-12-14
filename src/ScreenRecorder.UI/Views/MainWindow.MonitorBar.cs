@@ -13,6 +13,8 @@ public partial class MainWindow
 
     internal RecordingMonitorBar? CurrentMonitorBar => _monitorBar;
 
+    private void OnRecallMonitorClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => RecallMonitorBar();
+
     internal void RecallMonitorBar()
     {
         if (DataContext is not MainViewModel vm || !vm.MonitorBarEnabled || !_monitorStarted)
@@ -32,6 +34,7 @@ public partial class MainWindow
         _monitorBar = null;
         _lastMonitorAlertKey = null;
         _monitorHidden = _monitorStarted = false;
+        RecallMonitorButton.IsVisible = false;
     }
 
     private void QueueMonitorUpdate()
@@ -60,17 +63,19 @@ public partial class MainWindow
             {
                 if (_monitorBar == null)
                 {
-                    var bar = new RecordingMonitorBar(vm, this, OpenScreenAnnotations, () => _monitorBar?.Close());
+                    var bar = new RecordingMonitorBar(vm, this, () => OpenScreenAnnotations(startWithPen: true), () => _monitorBar?.Close());
                     bar.Closed += (_, _) =>
                     {
                         if (!ReferenceEquals(_monitorBar, bar)) return;
                         _monitorHidden = true;
+                        RecallMonitorButton.IsVisible = true;
                         _monitorBar = null;
                     };
                     _monitorBar = bar;
                 }
                 var opening = !_monitorBar.IsVisible;
                 _monitorBar.Present(alert);
+                RecallMonitorButton.IsVisible = false;
                 if (opening) _annotations?.MonitorShown();
             }
             catch (Exception ex)
@@ -79,6 +84,7 @@ public partial class MainWindow
                 _monitorHidden = true;
                 _monitorBar?.Close();
                 _monitorBar = null;
+                RecallMonitorButton.IsVisible = true;
             }
         });
     }

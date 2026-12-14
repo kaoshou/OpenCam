@@ -17,6 +17,8 @@ public partial class LocalizationService
             ("LinuxPortalCropHint","在縮圖上拖曳框選範圍。座標以已授權畫面的實際像素計算。","Drag on the preview to select a region. Coordinates use the authorized screen’s actual pixels.","プレビューをドラッグして範囲を選択します。座標は許可した画面の実ピクセルです。"),
             ("LinuxPortalFullSource","完整畫面","Full screen","画面全体"),
             ("LinuxTestNotice","Linux Beta · CPU 編碼，請先短錄確認影音。X11：教鞭、註記、全域快捷鍵。Wayland：錄影前先選螢幕。","Linux Beta · CPU encoding; test a short recording. X11: pointers, annotations, global shortcuts. Wayland: select a screen first.","Linux Beta · CPU 使用。まず短い録画で音声・映像を確認。X11：教鞭・書き込み・全体ショートカット。Wayland：先に画面を選択。"),
+            ("MonitorBarRecall","顯示錄影監看列","Show recording monitor","録画モニターを表示"),
+            ("MonitorBarPenHint","啟動畫筆，按住滑鼠左鍵即可繪圖","Activate the pen, then drag to draw","ペンを選択し、ドラッグして描画"),
             ("AnnotationsTitle","螢幕註記","Screen annotations","画面への書き込み"),
             ("AnnotationsHotkeyTogglePen","開啟／關閉畫筆","Toggle drawing","描画の切り替え"),
             ("AnnotationsHotkeyToolbar","開啟／隱藏工具列","Show / hide toolbar","ツールバーの表示切り替え"),

@@ -54,7 +54,7 @@ public sealed class MonitorProbe : Application
 
     private static async Task Verify(string output)
     {
-        var vm = new MainViewModel(forScreenshot: true) { MonitorBarEnabled = true };
+        var vm = new MainViewModel(forScreenshot: true);
         var main = new MainWindow { DataContext = vm };
         main.Show();
         var screen = main.Screens.All.Single();
@@ -75,11 +75,18 @@ public sealed class MonitorProbe : Application
         await Task.Delay(500);
         var bar = main.CurrentMonitorBar ?? throw new Exception("Monitor did not appear.");
         if (main.WindowState != WindowState.Minimized || !bar.IsVisible) throw new Exception("Minimize failed.");
+        var pin = bar.FindControl<ToggleButton>("Pin")!;
+        var controls = bar.FindControl<WrapPanel>("Controls")!;
+        await Click(pin);
+        if (vm.MonitorBarPinned || controls.IsVisible) throw new Exception("Unpin did not collapse the bar.");
+        await Click(bar.FindControl<Button>("Summary")!);
+        if (!controls.IsVisible) throw new Exception("Timer did not expand the bar.");
+        await Click(pin);
+        if (!vm.MonitorBarPinned || !controls.IsVisible) throw new Exception("Pin did not keep the controls expanded.");
         var more = bar.FindControl<ToggleButton>("More")!;
         await Click(more);
         if (more.IsChecked != true) throw new Exception("More did not receive baseline click.");
         await Click(bar.FindControl<Button>("Annotations")!);
-        vm.RequestAnnotationCommand!("pen");
         await Task.Delay(400);
         var windows = ((IClassicDesktopStyleApplicationLifetime)Current!.ApplicationLifetime!).Windows;
         if (!windows.Any(w => w.Title == "OpenCam Annotations" && w.IsVisible)) throw new Exception("Annotation surface missing.");

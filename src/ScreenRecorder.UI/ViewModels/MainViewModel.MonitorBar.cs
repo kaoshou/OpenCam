@@ -5,7 +5,7 @@ namespace ScreenRecorder.UI.ViewModels;
 
 public partial class MainViewModel
 {
-    [ObservableProperty] private bool _monitorBarEnabled;
+    [ObservableProperty] private bool _monitorBarEnabled = true;
     [ObservableProperty] private string? _monitorAlert;
     public bool MonitorBarPinned { get; private set; } = true;
     public double MonitorBarOffset { get; private set; } = .5;

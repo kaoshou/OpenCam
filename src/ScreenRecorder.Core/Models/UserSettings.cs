@@ -77,7 +77,7 @@ public class UserSettings
                 _recordingPreflightMode = value ? RecordingPreflightMode.StartOnly : RecordingPreflightMode.Disabled;
         }
     }
-    public bool MonitorBarEnabled { get; set; }
+    public bool MonitorBarEnabled { get; set; } = true;
     public bool MonitorBarPinned { get; set; } = true;
     public double MonitorBarOffset { get; set; } = .5;
     public bool MicrophoneSilenceReminderEnabled { get; set; } = true;

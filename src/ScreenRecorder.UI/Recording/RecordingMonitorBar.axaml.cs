@@ -35,7 +35,8 @@ internal partial class RecordingMonitorBar : Window
         Pin.Click += (_, _) =>
         {
             _vm.SaveMonitorPlacement(Pin.IsChecked == true, _offset);
-            ScheduleCollapse();
+            if (Pin.IsChecked == true || Alert.IsVisible) Expand();
+            else Collapse();
         };
         PointerEntered += (_, _) => Expand();
         PointerExited += (_, _) => ScheduleCollapse();
@@ -50,10 +51,7 @@ internal partial class RecordingMonitorBar : Window
         {
             _collapse.Stop();
             if (Pin.IsChecked != true && !IsPointerOver && !(_keyboardNavigation && IsKeyboardFocusWithin) && !Alert.IsVisible)
-            {
-                More.IsChecked = false;
-                Actions.IsVisible = Controls.IsVisible = false;
-            }
+                Collapse();
         };
         Closed += (_, _) => _collapse.Stop();
         SizeChanged += (_, _) => Place();
@@ -82,6 +80,15 @@ internal partial class RecordingMonitorBar : Window
     {
         _collapse.Stop();
         Controls.IsVisible = true;
+    }
+
+    private void Collapse()
+    {
+        _collapse.Stop();
+        if (Controls.IsKeyboardFocusWithin || Actions.IsKeyboardFocusWithin)
+            Summary.Focus(_keyboardNavigation ? NavigationMethod.Tab : NavigationMethod.Pointer);
+        More.IsChecked = false;
+        Actions.IsVisible = Controls.IsVisible = false;
     }
 
     private void ScheduleCollapse()

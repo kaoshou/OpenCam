@@ -6,6 +6,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Automation;
 using Avalonia.Media;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -20,12 +22,45 @@ namespace ScreenRecorder.Media.Tests;
 public class RecordingMonitorBarTests
 {
     [Fact]
-    public void ExistingPreferencesOptOutOfFloatingWindow()
+    public void MonitorStartsEnabledUnlessUserPreviouslyDisabledIt()
     {
         var settings = System.Text.Json.JsonSerializer.Deserialize<UserSettings>("{}")!;
-        Assert.False(settings.MonitorBarEnabled);
+        Assert.True(settings.MonitorBarEnabled);
+        Assert.False(System.Text.Json.JsonSerializer.Deserialize<UserSettings>("""{"MonitorBarEnabled":false}""")!.MonitorBarEnabled);
         Assert.True(settings.MonitorBarPinned);
         Assert.Equal(.5, settings.MonitorBarOffset);
+    }
+
+    [AvaloniaFact]
+    public void ClickingPinImmediatelyChangesTheBarAndRemembersTheChoice()
+    {
+        var vm = new MainViewModel(forScreenshot: true) { IsRecording = true };
+        var main = new Window();
+        var bar = new RecordingMonitorBar(vm, main, () => { }, () => { });
+        void Click(Button button)
+        {
+            bar.UpdateLayout();
+            var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), bar)!.Value;
+            bar.MouseMove(point);
+            bar.MouseDown(point, MouseButton.Left);
+            bar.MouseUp(point, MouseButton.Left);
+        }
+        try
+        {
+            main.Show();
+            bar.Present(null);
+            var pin = bar.FindControl<ToggleButton>("Pin")!;
+            var controls = bar.FindControl<WrapPanel>("Controls")!;
+            Click(pin);
+            Assert.False(vm.MonitorBarPinned);
+            Assert.False(controls.IsVisible);
+            Click(bar.FindControl<Button>("Summary")!);
+            Assert.True(controls.IsVisible);
+            Click(pin);
+            Assert.True(vm.MonitorBarPinned);
+            Assert.True(controls.IsVisible);
+        }
+        finally { bar.Close(); main.Close(); vm.Cleanup(); }
     }
 
     [AvaloniaFact]
@@ -165,9 +200,12 @@ public class RecordingMonitorBarTests
             var first = Assert.IsType<RecordingMonitorBar>(main.CurrentMonitorBar);
             first.FindControl<Button>("HideBar")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.False(first.IsVisible);
-            main.RecallMonitorBar();
+            var recall = main.FindControl<Button>("RecallMonitorButton")!;
+            Assert.True(recall.IsVisible);
+            recall.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
             Assert.True(main.CurrentMonitorBar?.IsVisible);
+            Assert.False(recall.IsVisible);
 
             vm.IsRecording = false;
             vm.IsPaused = true;

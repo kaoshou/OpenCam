@@ -118,7 +118,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _minimizeOnRecord;
-    [ObservableProperty] private bool _monitorBarEnabled;
+    [ObservableProperty] private bool _monitorBarEnabled = true;
     [ObservableProperty] private bool _microphoneSilenceReminderEnabled = true;
     [ObservableProperty] private bool _screenAnnotationsEnabled = true;
 
@@ -470,7 +470,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         DeleteWorkingFileAfterRemux = false;
         MinimizeOnRecord = false;
         SelectedPreflightMode = AvailablePreflightModes.Single(o => o.Mode == RecordingPreflightMode.StartOnly);
-        MonitorBarEnabled = false;
+        MonitorBarEnabled = true;
         MicrophoneSilenceReminderEnabled = true;
         ScreenAnnotationsEnabled = true;
 

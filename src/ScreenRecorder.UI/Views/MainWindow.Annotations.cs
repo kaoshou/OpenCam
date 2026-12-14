@@ -13,14 +13,18 @@ public partial class MainWindow
     private bool _annotationUpdateQueued;
     private void OnScreenAnnotationsClicked(object? sender,RoutedEventArgs e)
         =>OpenScreenAnnotations();
-    private void OpenScreenAnnotations()
+    private void OpenScreenAnnotations() => OpenScreenAnnotations(startWithPen: false);
+
+    private void OpenScreenAnnotations(bool startWithPen)
     {
         if(DataContext is not MainViewModel {CanOpenScreenAnnotations:true} vm)return;
         try
         {
-            EnsureAnnotationController(vm);
+            var annotations = EnsureAnnotationController(vm);
             vm.ScreenAnnotationNotice=null;
-            UpdateAnnotations();_annotations?.Open();
+            UpdateAnnotations();
+            if (startWithPen) annotations.SelectTool(AnnotationTool.Pen);
+            else annotations.Open();
         }
         catch(Exception error){Serilog.Log.Warning(error,"Optional screen annotation entry failed; recording unchanged");CloseAnnotations();}
     }
