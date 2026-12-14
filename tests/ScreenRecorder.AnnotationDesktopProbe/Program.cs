@@ -17,6 +17,8 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args is ["--monitor-layout", _])
+            return AppBuilder.Configure<MonitorLayoutProbe>().UsePlatformDetect().StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
         if (args is ["--monitor", _] && Environment.GetEnvironmentVariable("OPENCAM_DISPOSABLE_CI_DESKTOP") == "1")
             return AppBuilder.Configure<MonitorProbe>().UsePlatformDetect().StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
         if(!OperatingSystem.IsWindows()){Console.WriteLine("SKIP: Windows desktop required");return 0;}

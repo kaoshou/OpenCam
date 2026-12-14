@@ -60,3 +60,30 @@ jobs:
           name: monitor-${{ runner.os }}
           path: evidence/
           if-no-files-found: ignore
+  layout:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.404'
+      - run: dotnet publish tests/ScreenRecorder.AnnotationDesktopProbe -c Release --no-self-contained -o probe
+      - name: Check localized controls and open tooltips at native desktop scale
+        if: runner.os != 'Linux'
+        run: dotnet probe/ScreenRecorder.AnnotationDesktopProbe.dll --monitor-layout native
+      - name: Check localized controls and open tooltips at five X11 display scales
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb fonts-noto-cjk
+          for size in 1920x1080 640x480; do
+            for scale in 1 1.25 1.5 1.75 2; do
+              AVALONIA_GLOBAL_SCALE_FACTOR="$scale" xvfb-run -a -s "-screen 0 ${size}x24" \
+                dotnet probe/ScreenRecorder.AnnotationDesktopProbe.dll --monitor-layout "$scale"
+            done
+          done
