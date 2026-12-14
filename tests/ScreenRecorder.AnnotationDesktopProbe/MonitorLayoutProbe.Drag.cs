@@ -21,9 +21,10 @@ public sealed partial class MonitorLayoutProbe
             var retina = main.Screens.All.Single(s => s.DisplayName == "OpenCam Retina Test");
             var primary = main.Screens.Primary!;
             var monitor = vm.GetCurrentMonitors().Single(m => !m.IsPrimary);
-            vm.SelectedMonitor = new(monitor.Index, monitor.DeviceName, monitor.Bounds.Width, monitor.Bounds.Height, false);
+            vm.SelectedMonitor = vm.AvailableMonitors.Single(item => item.Index == monitor.Index);
             vm.IsCustomRegion = false;
             vm.IsRecording = true;
+            Console.WriteLine($"Recording selection={vm.SelectedMonitor?.Index}, device={monitor.Bounds}@{monitor.DpiScaling}, desktop={vm.GetMonitorBarDesktopBounds()}, source={retina.Bounds}");
             await CheckScreen(retina);
 
             var summary = main.CurrentMonitorBar!.FindControl<Button>("Summary")!;
@@ -65,7 +66,7 @@ public sealed partial class MonitorLayoutProbe
                 var bar = main.CurrentMonitorBar ?? throw new Exception("Monitor did not appear.");
                 var screen = bar.Screens.ScreenFromWindow(bar);
                 if (screen?.Bounds != expected.Bounds || bar.Position.Y != expected.WorkingArea.Y)
-                    throw new Exception($"Monitor at {bar.Position} on {screen?.DisplayName}, expected top of {expected.DisplayName} ({expected.WorkingArea}).");
+                    throw new Exception($"Monitor at {bar.Position} on {screen?.DisplayName}, expected top of {expected.DisplayName} ({expected.WorkingArea}), selection={vm.SelectedMonitor?.Index}, capture desktop={vm.GetMonitorBarDesktopBounds()}.");
             }
         }
         finally { vm.IsRecording = vm.IsPaused = false; main.Close(); }
