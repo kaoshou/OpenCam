@@ -85,6 +85,41 @@ jobs:
       - name: Check localized controls and open tooltips at native desktop scale
         if: runner.os != 'Linux'
         run: dotnet probe/ScreenRecorder.AnnotationDesktopProbe.dll --monitor-layout native
+      - name: Verify Windows desktop at 125%, 150%, 175% and 200%
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 2560 -Height 1600 -Force
+          $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          cmd /c "call `"$vs/Common7/Tools/VsDevCmd.bat`" -arch=x64 && cl /nologo /EHsc tests\ci\set-test-display-scale.cpp /Fe:set-scale.exe user32.lib"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($percent in 125,150,175,200) {
+            .\set-scale.exe $percent
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Start-Sleep -Seconds 2
+            $scale = ($percent / 100.0).ToString([cultureinfo]::InvariantCulture)
+            dotnet probe/ScreenRecorder.AnnotationDesktopProbe.dll --monitor-layout $scale
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Verify macOS WindowServer at Retina scale on two display sizes
+        if: runner.os == 'macOS'
+        run: |
+          clang -fobjc-arc -framework Foundation -framework CoreGraphics tests/ci/retina-test-display.m -o "$RUNNER_TEMP/retina"
+          for size in '1280 800' '640 480'; do
+            "$RUNNER_TEMP/retina" $size > "$RUNNER_TEMP/display.log" &
+            display_pid=$!
+            trap 'kill "$display_pid" 2>/dev/null || true' EXIT
+            for i in {1..60}; do
+              grep -q READY "$RUNNER_TEMP/display.log" && break
+              kill -0 "$display_pid" && sleep .2 || exit 1
+            done
+            grep -q READY "$RUNNER_TEMP/display.log"
+            dotnet probe/ScreenRecorder.AnnotationDesktopProbe.dll --monitor-layout 2
+            kill "$display_pid"
+            wait "$display_pid" || true
+            trap - EXIT
+          done
       - name: Check localized controls and open tooltips at five X11 display scales
         if: runner.os == 'Linux'
         run: |

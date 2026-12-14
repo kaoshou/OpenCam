@@ -48,6 +48,17 @@ public sealed class MonitorLayoutProbe : Application
         try
         {
             main.Show();
+            if (expectedScale != "native")
+            {
+                double requested = double.Parse(expectedScale, CultureInfo.InvariantCulture);
+                var target = main.Screens.All.FirstOrDefault(s => s.Scaling == requested)
+                    ?? throw new InvalidOperationException($"No screen at {requested}x: {string.Join(", ", main.Screens.All.Select(s => $"{s.Bounds}@{s.Scaling}"))}");
+                vm.IsCustomRegion = true;
+                vm.RegionX = target.Bounds.X;
+                vm.RegionY = target.Bounds.Y;
+                vm.RegionWidth = target.Bounds.Width;
+                vm.RegionHeight = target.Bounds.Height;
+            }
             bar.Present(null);
             await Task.Delay(160);
             var area = bar.Screens.ScreenFromWindow(bar)!.WorkingArea;
@@ -89,6 +100,8 @@ public sealed class MonitorLayoutProbe : Application
                         var tip = target.GetValue(ToolTipDiagnostics.ToolTipProperty) as ToolTip
                             ?? throw new InvalidOperationException("Tooltip did not open.");
                         var popup = TopLevel.GetTopLevel(tip) ?? throw new InvalidOperationException("Tooltip has no window.");
+                        if (popup.RenderScaling != scale)
+                            throw new InvalidOperationException($"Tooltip scale {popup.RenderScaling}, monitor scale {scale}.");
                         popup.UpdateLayout();
                         CheckText(tip, area, [(string)ToolTip.GetTip(target)!]);
                         popupCount++;
