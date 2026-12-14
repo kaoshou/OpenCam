@@ -28,9 +28,10 @@ int main() {
     tracker.receive("/org/freedesktop/portal/desktop/request/1_42/obs1", value);
     assert(!tracker.session().empty());
     g_variant_unref(value);
-    value = response("(uint32 0, {'streams': <[(uint32 42, {'id': <'opaque-A'>, 'source_type': <uint32 1>})]>, 'restore_token': <'private-token'>})");
+    value = response("(uint32 0, {'streams': <[(uint32 42, {'id': <'opaque-A'>, 'source_type': <uint32 1>, 'position': <(-1280, 0)>, 'size': <(1280, 800)>})]>, 'restore_token': <'private-token'>})");
     tracker.receive("/org/freedesktop/portal/desktop/request/1_42/obs3", value);
     assert(tracker.grant().selected());
+    assert(tracker.desktopBounds() && tracker.desktopBounds()->x == -1280 && tracker.desktopBounds()->height == 800);
     tracker.grant().requireIdentity("opaque-A");
     assert(tracker.grant().restoreToken() == "private-token");
     tracker.closed("/org/freedesktop/portal/desktop/session/1_99/obs1");

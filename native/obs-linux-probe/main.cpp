@@ -354,7 +354,12 @@ int main(int argc, char **argv)
             // The private preparation channel is consumed by Recorder, never UI
             // logging/project persistence. stdout is exactly one bounded RGBA image.
             const auto identity = portalIdentity(portal->grant());
-            emit("selected", ",\"sourceId\":" + jsonQuote(identity) +
+            std::string desktopHint;
+            if (const auto &b = portal->desktopBounds()) {
+                desktopHint = ",\"desktopBounds\":[" + std::to_string(b->x) + "," + std::to_string(b->y) +
+                    "," + std::to_string(b->width) + "," + std::to_string(b->height) + "]";
+            }
+            emit("selected", desktopHint + ",\"sourceId\":" + jsonQuote(identity) +
                 ",\"restoreToken\":" + jsonQuote(portal->grant().restoreToken()) +
                 ",\"width\":" + std::to_string(snapshot.sourceWidth) + ",\"height\":" + std::to_string(snapshot.sourceHeight) +
                 ",\"previewWidth\":" + std::to_string(snapshot.width) + ",\"previewHeight\":" + std::to_string(snapshot.height));

@@ -16,6 +16,7 @@ internal sealed class LinuxPortalSelection
     internal int PreviewWidth { get; }
     internal int PreviewHeight { get; }
     internal byte[] Rgba { get; }
+    internal LinuxPortalDesktopBounds? DesktopBounds { get; private init; }
     private LinuxPortalSelection(string sourceId, string token, int width, int height, int previewWidth, int previewHeight, byte[] rgba)
         => (SourceId, RestoreToken, Width, Height, PreviewWidth, PreviewHeight, Rgba) =
            (sourceId, token, width, height, previewWidth, previewHeight, rgba);
@@ -49,7 +50,12 @@ internal sealed class LinuxPortalSelection
                 var drawn = false;
                 for (var i = 3; i < rgba.Length; i += 4) drawn |= rgba[i] != 0;
                 if (!drawn) throw new InvalidDataException();
-                selection = new(source, token, width, height, pw, ph, (byte[])rgba.Clone());
+                LinuxPortalDesktopBounds? bounds = null;
+                if (e.TryGetProperty("desktopBounds", out var hint) && hint.ValueKind == JsonValueKind.Array &&
+                    hint.GetArrayLength() == 4 && hint.EnumerateArray().All(n => n.ValueKind == JsonValueKind.Number && n.TryGetInt32(out _)) &&
+                    hint[2].GetInt32() > 0 && hint[3].GetInt32() > 0)
+                    bounds = new(hint[0].GetInt32(), hint[1].GetInt32(), hint[2].GetInt32(), hint[3].GetInt32());
+                selection = new(source, token, width, height, pw, ph, (byte[])rgba.Clone()) { DesktopBounds = bounds };
             }
             return selection ?? throw new InvalidDataException();
         } catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException or InvalidDataException) {

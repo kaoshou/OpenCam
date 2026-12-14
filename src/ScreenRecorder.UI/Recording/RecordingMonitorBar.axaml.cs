@@ -104,9 +104,11 @@ internal partial class RecordingMonitorBar : Window
         _recordingScreen = bounds is { } rect ? Screens.ScreenFromBounds(rect) : null;
         if (_vm.LinuxPortalSelection is { } portal)
         {
-            // The portal grants a stream, not a desktop origin. Match only an unambiguous screen.
+            // Compare compositor geometry when provided. Older helpers expose only stream dimensions.
             var matches = Screens.All.Where(s => s.Bounds.Width == portal.Width && s.Bounds.Height == portal.Height).Take(2).ToArray();
-            _recordingScreen = matches.Length == 1 ? matches[0] : null;
+            _recordingScreen = portal.DesktopBounds is { } b
+                ? Screens.All.FirstOrDefault(s => s.Bounds == new PixelRect(b.X, b.Y, b.Width, b.Height)) : null;
+            _recordingScreen ??= matches.Length == 1 ? matches[0] : null;
         }
         _recordingScreen ??= Screens.ScreenFromWindow(_main) ?? Screens.Primary;
         if (ManualPlacement is { } manual && Equals(_recordingScreen, manual.Recording) &&

@@ -71,6 +71,18 @@ public sealed class LinuxPortalPreparationTests : IDisposable
         });
     private static byte[] Frame() => [0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255];
 
+    [Theory]
+    [InlineData("[-1280,0,1280,800]", true)]
+    [InlineData("[0,0]", false)]
+    [InlineData("[0,0,0,800]", false)]
+    public void DesktopHintIsOptionalAndIndependentOfCaptureGeometry(string hint, bool valid)
+    {
+        var selected = Selected().TrimEnd('}') + ",\"desktopBounds\":" + hint + "}";
+        var view = new LinuxPortalSources().Store(LinuxPortalSelection.Parse(selected, Frame()));
+        Assert.Equal(valid ? new LinuxPortalDesktopBounds(-1280, 0, 1280, 800) : null, view.DesktopBounds);
+        Assert.Equal(2, view.Width);
+    }
+
     [Fact]
     public void RejectsPreviewWhoseSizeDoesNotMatchSourceScaling() =>
         Assert.Throws<IOException>(() => LinuxPortalSelection.Parse(Selected(width: 4), Frame()));

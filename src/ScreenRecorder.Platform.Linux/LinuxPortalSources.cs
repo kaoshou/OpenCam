@@ -3,7 +3,11 @@ using ScreenRecorder.Core.Interfaces;
 
 namespace ScreenRecorder.Platform.Linux;
 
-public sealed record LinuxPortalSelectionView(string SourceId, int Width, int Height, int PreviewWidth, int PreviewHeight, string PreviewRgba);
+public sealed record LinuxPortalDesktopBounds(int X, int Y, int Width, int Height);
+public sealed record LinuxPortalSelectionView(string SourceId, int Width, int Height, int PreviewWidth, int PreviewHeight, string PreviewRgba)
+{
+    public LinuxPortalDesktopBounds? DesktopBounds { get; init; }
+}
 
 // Process-local registry. UI receives only the view above, never restoration
 // credentials. The Recorder process owns the actual single-use token chain.
@@ -29,7 +33,7 @@ public sealed class LinuxPortalSources
             ct.ThrowIfCancellationRequested();
             if (active is not null) throw new IOException("Stop recording before selecting another source.");
             var view = new LinuxPortalSelectionView(selection.SourceId, selection.Width, selection.Height,
-                selection.PreviewWidth, selection.PreviewHeight, Convert.ToBase64String(selection.Rgba));
+                selection.PreviewWidth, selection.PreviewHeight, Convert.ToBase64String(selection.Rgba)) { DesktopBounds = selection.DesktopBounds };
             current = view; token = selection.RestoreToken;
             return view;
         }

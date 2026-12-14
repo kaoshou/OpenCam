@@ -4,16 +4,20 @@
 #include <gio/gio.h>
 #include <algorithm>
 #include <memory>
+#include <optional>
 
 namespace opencam {
 // Consumes only portal signals delivered on this helper's own bus connection.
 // No monitor-name, geometry or PipeWire node-id is treated as stable identity.
+struct DesktopBounds { gint32 x, y, width, height; };
+
 class PortalResponses {
     struct Unref { void operator()(GVariant *v) const { if (v) g_variant_unref(v); } };
     using Variant = std::unique_ptr<GVariant, Unref>;
     unsigned version_;
     std::string requestPrefix_, sessionPrefix_, session_, failure_;
     PortalGrant grant_;
+    std::optional<DesktopBounds> desktopBounds_;
     static bool owned(const char *path, const std::string &prefix) {
         if (!path) return false;
         const std::string value(path);
@@ -30,6 +34,7 @@ public:
         requestPrefix_ = "/org/freedesktop/portal/desktop/request/" + sender + "/obs";
         sessionPrefix_ = "/org/freedesktop/portal/desktop/session/" + sender + "/obs";
     }
+    const std::optional<DesktopBounds> &desktopBounds() const noexcept { return desktopBounds_; }
     const PortalGrant &grant() const noexcept { return grant_; }
     const std::string &session() const noexcept { return session_; }
     const std::string &failure() const noexcept { return failure_; }
@@ -72,6 +77,11 @@ public:
             if (!g_variant_lookup(results.get(), "restore_token", "&s", &token))
                 throw std::runtime_error("portal_restore_unavailable");
             grant_.accept(version_, 1, id, node, sourceType, token);
+            DesktopBounds bounds{};
+            if (g_variant_lookup(properties.get(), "position", "(ii)", &bounds.x, &bounds.y) &&
+                g_variant_lookup(properties.get(), "size", "(ii)", &bounds.width, &bounds.height) &&
+                bounds.width > 0 && bounds.height > 0)
+                desktopBounds_ = bounds;
         } catch (const std::runtime_error &e) {
             failure_ = e.what(); // All thrown messages here are fixed codes, never payloads.
         } catch (...) { failure_ = "portal_identity_unavailable"; }
