@@ -1,10 +1,10 @@
 # OpenCam Complete User Guide (English)
 
-> This guide covers OpenCam v1.4.0 and describes the updated monitor controls in the development build. In the v1.4.0 release, enable the monitor in Settings and use the OpenCam tray menu to bring it back after hiding it. Linux is Beta.
+> This guide covers OpenCam v1.4.1. Linux is Beta.
 
 ## Recording monitor
 
-In the development build, the monitor bar is enabled on first use. OpenCam remembers your choice under **Show monitor bar while recording** in Settings. Once recording starts, the bar shows elapsed time and levels for the selected audio sources even when you minimize the main window. Select **Pen** and drag to draw, or use the pause and resume button to control the recording.
+The monitor bar is enabled on first use. OpenCam remembers your choice under **Show monitor bar while recording** in Settings. Once recording starts, the bar shows elapsed time and levels for the selected audio sources even when you minimize the main window. Select **Pen** and drag to draw, or use the pause and resume button to control the recording.
 
 The bar opens at the top of the display being recorded. Drag the timer to another display to monitor the same recording there. Pausing or hiding and reopening the bar keeps it on that display for the current recording.
 

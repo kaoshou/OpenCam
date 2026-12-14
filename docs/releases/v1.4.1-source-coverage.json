@@ -1,0 +1,15 @@
+{
+  "version": "1.4.1",
+  "status": "policy-approved",
+  "reviewedBy": "OpenCam v1.4.1 dependency source and packaging inventory review 2026-12-14",
+  "deliveryManifest": "SOURCE-COVERAGE.json",
+  "checks": [
+    "Monitor placement and localized controls use existing dependencies. OBS, x264 and FFmpeg versions and media build recipes match v1.4.0.",
+    "The Linux portal helper reads optional monitor geometry using the existing GLib dependency. Its updated source is part of the matching OpenCam release revision.",
+    "OpenCam modifications are supplied by the matching immutable release commit and GitHub source archive.",
+    "The consolidated corresponding-source archive retains the original verified OBS, Windows media, macOS media and Linux source archives together with their provenance and checksum manifests.",
+    "Linux source delivery and both Linux binaries must match the original Linux packaging checksum manifest before consolidation.",
+    "A top-level SHA-256 list covers all five user binaries and the consolidated source archive; publication uses an explicit allowlist.",
+    "This is a technical delivery inventory, not legal certification or physical-device acceptance."
+  ]
+}
