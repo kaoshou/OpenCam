@@ -51,8 +51,11 @@ public sealed class MonitorLayoutProbe : Application
             if (expectedScale != "native")
             {
                 double requested = double.Parse(expectedScale, CultureInfo.InvariantCulture);
-                var target = main.Screens.All.FirstOrDefault(s => s.Scaling == requested)
-                    ?? throw new InvalidOperationException($"No screen at {requested}x: {string.Join(", ", main.Screens.All.Select(s => $"{s.Bounds}@{s.Scaling}"))}");
+                // macOS exposes desktop coordinates in points even on a Retina screen.
+                // Select the WindowServer fixture by name and verify window backing scale after Show.
+                var target = main.Screens.All.FirstOrDefault(s => OperatingSystem.IsMacOS()
+                    ? s.DisplayName == "OpenCam Retina Test" : s.Scaling == requested)
+                    ?? throw new InvalidOperationException($"No screen at {requested}x: {string.Join(", ", main.Screens.All.Select(s => $"{s.DisplayName}:{s.Bounds}@{s.Scaling}"))}");
                 vm.IsCustomRegion = true;
                 vm.RegionX = target.Bounds.X;
                 vm.RegionY = target.Bounds.Y;

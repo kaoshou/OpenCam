@@ -89,11 +89,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Set-DisplayResolution -Width 2560 -Height 1600 -Force
           $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
           $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           cmd /c "call `"$vs/Common7/Tools/VsDevCmd.bat`" -arch=x64 && cl /nologo /EHsc tests\ci\set-test-display-scale.cpp /Fe:set-scale.exe user32.lib"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\set-scale.exe resolution
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Start-Sleep -Seconds 2
           foreach ($percent in 125,150,175,200) {
             .\set-scale.exe $percent
             if ($LASTEXITCODE) { exit $LASTEXITCODE }

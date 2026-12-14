@@ -2,6 +2,7 @@
 // Runs only on a disposable Windows CI console.
 #include <windows.h>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <vector>
 
@@ -16,6 +17,19 @@ struct ScaleRequest {
 
 int main(int argc, char** argv) {
     if (argc != 2 || !std::getenv("GITHUB_ACTIONS")) return 2;
+    if (std::strcmp(argv[1], "resolution") == 0) {
+        DEVMODE mode{}, best{};
+        mode.dmSize = sizeof(mode);
+        for (DWORD index = 0; EnumDisplaySettings(nullptr, index, &mode); ++index) {
+            if (mode.dmBitsPerPel != 32 || mode.dmDisplayOrientation != DMDO_DEFAULT) continue;
+            if (mode.dmPelsHeight < best.dmPelsHeight ||
+                (mode.dmPelsHeight == best.dmPelsHeight && mode.dmPelsWidth <= best.dmPelsWidth)) continue;
+            if (ChangeDisplaySettings(&mode, CDS_TEST) == DISP_CHANGE_SUCCESSFUL) best = mode;
+        }
+        if (!best.dmSize) return 1;
+        std::printf("Using supported desktop resolution %lux%lu\n", best.dmPelsWidth, best.dmPelsHeight);
+        return ChangeDisplaySettings(&best, 0) != DISP_CHANGE_SUCCESSFUL;
+    }
     UINT32 paths = 0, modes = 0;
     if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &paths, &modes) != ERROR_SUCCESS) return 1;
     std::vector<DISPLAYCONFIG_PATH_INFO> active(paths);
