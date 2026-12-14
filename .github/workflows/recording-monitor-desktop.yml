@@ -108,7 +108,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           clang -fobjc-arc -framework Foundation -framework CoreGraphics tests/ci/retina-test-display.m -o "$RUNNER_TEMP/retina"
-          for size in '1280 800' '640 480'; do
+          for size in '1280 800' '1024 768'; do
             "$RUNNER_TEMP/retina" $size > "$RUNNER_TEMP/display.log" &
             display_pid=$!
             trap 'kill "$display_pid" 2>/dev/null || true' EXIT

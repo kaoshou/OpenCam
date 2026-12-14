@@ -37,7 +37,21 @@ int main(int argc, char **argv) {
             [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.1]];
             CGDisplayModeRef current = CGDisplayCopyDisplayMode(display.displayID);
             BOOL ready = current && CGDisplayModeGetWidth(current) == width &&
-                CGDisplayModeGetPixelWidth(current) == 2 * width;
+                CGDisplayModeGetHeight(current) == height && CGDisplayModeGetPixelWidth(current) == 2 * width &&
+                CGDisplayModeGetPixelHeight(current) == 2 * height;
+            if (!ready && i == 10) {
+                // WindowServer can initially choose the 1x variant of a mode.
+                NSDictionary *options = @{(__bridge NSString *)kCGDisplayShowDuplicateLowResolutionModes: @YES};
+                NSArray *modes = CFBridgingRelease(CGDisplayCopyAllDisplayModes(display.displayID, (__bridge CFDictionaryRef)options));
+                for (id candidate in modes) {
+                    CGDisplayModeRef mode = (__bridge CGDisplayModeRef)candidate;
+                    NSLog(@"Offered %zux%zu points, %zux%zu pixels", CGDisplayModeGetWidth(mode), CGDisplayModeGetHeight(mode),
+                          CGDisplayModeGetPixelWidth(mode), CGDisplayModeGetPixelHeight(mode));
+                    if (CGDisplayModeGetWidth(mode) == width && CGDisplayModeGetHeight(mode) == height &&
+                        CGDisplayModeGetPixelWidth(mode) == 2 * width && CGDisplayModeGetPixelHeight(mode) == 2 * height)
+                        CGDisplaySetDisplayMode(display.displayID, mode, NULL);
+                }
+            }
             if (current) CGDisplayModeRelease(current);
             if (ready) {
                 CGRect bounds = CGDisplayBounds(display.displayID);
