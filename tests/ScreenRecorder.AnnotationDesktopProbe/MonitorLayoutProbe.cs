@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -96,6 +97,16 @@ public sealed class MonitorLayoutProbe : Application
                     throw new InvalidOperationException($"Missing localized tooltips ({targets.Count}).");
                 foreach (var target in targets)
                 {
+                    if (OperatingSystem.IsMacOS())
+                    {
+                        // Pointer-placed popups use the last mouse move received by the window.
+                        var point = target.PointToScreen(new Point(target.Bounds.Width / 2, target.Bounds.Height / 2));
+                        var move = CGEventCreateMouseEvent(0, 5, new CGPoint(point.X, point.Y), 0);
+                        if (move == 0) throw new InvalidOperationException("Cannot create a native mouse move.");
+                        CGEventPost(1, move);
+                        CFRelease(move);
+                        await Task.Delay(150);
+                    }
                     ToolTip.SetIsOpen(target, true);
                     try
                     {
@@ -104,7 +115,7 @@ public sealed class MonitorLayoutProbe : Application
                             ?? throw new InvalidOperationException("Tooltip did not open.");
                         var popup = TopLevel.GetTopLevel(tip) ?? throw new InvalidOperationException("Tooltip has no window.");
                         if (popup.RenderScaling != scale)
-                            throw new InvalidOperationException($"Tooltip scale {popup.RenderScaling}, monitor scale {scale}.");
+                            throw new InvalidOperationException($"Tooltip '{ToolTip.GetTip(target)}' scale {popup.RenderScaling} at {tip.PointToScreen(default)}, monitor scale {scale} at {target.PointToScreen(default)}.");
                         popup.UpdateLayout();
                         CheckText(tip, area, [(string)ToolTip.GetTip(target)!]);
                         popupCount++;
@@ -116,6 +127,18 @@ public sealed class MonitorLayoutProbe : Application
         }
         finally { bar.Close(); main.Close(); vm.Cleanup(); }
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct CGPoint(double X, double Y);
+
+    [DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+    private static extern nint CGEventCreateMouseEvent(nint source, uint type, CGPoint location, uint button);
+
+    [DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+    private static extern void CGEventPost(uint tap, nint mouseEvent);
+
+    [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")]
+    private static extern void CFRelease(nint value);
 
     private static void CheckText(Control root, PixelRect work, List<string> expected)
     {
@@ -134,7 +157,7 @@ public sealed class MonitorLayoutProbe : Application
             double epsilon = .51 / scale;
             if (layout.TextLines.Any(l => l.HasCollapsed) || layout.TextLines.Sum(l => l.Length) < label.Text!.Length ||
                 layoutSize.Width > label.Bounds.Width + epsilon || layoutSize.Height > label.Bounds.Height + epsilon)
-                throw new InvalidOperationException($"Text clipped: '{label.Text}' layout={layoutSize} bounds={label.Bounds}.");
+                throw new InvalidOperationException($"Text clipped: '{label.Text}' layout={layoutSize} bounds={label.Bounds}, characters={layout.TextLines.Sum(l => l.Length)}/{label.Text!.Length}, collapsed={layout.TextLines.Any(l => l.HasCollapsed)}.");
             foreach (var clip in label.GetVisualAncestors().Where(a => a.ClipToBounds || a is TopLevel))
             {
                 var origin = label.TranslatePoint(default, clip)!.Value;

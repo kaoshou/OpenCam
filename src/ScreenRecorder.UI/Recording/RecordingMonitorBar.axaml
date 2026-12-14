@@ -1,10 +1,17 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:vm="using:ScreenRecorder.UI.ViewModels" x:DataType="vm:MainViewModel"
+        xmlns:recording="using:ScreenRecorder.UI.Recording" xmlns:vm="using:ScreenRecorder.UI.ViewModels" x:DataType="vm:MainViewModel"
         x:Class="ScreenRecorder.UI.Recording.RecordingMonitorBar" Title="{Binding Strings[MonitorBarTitle]}"
         SizeToContent="WidthAndHeight" SystemDecorations="None" Topmost="True" ShowActivated="False"
         ShowInTaskbar="False" CanResize="False" WindowStartupLocation="Manual" Background="#122033" RequestedThemeVariant="Dark">
   <Window.Styles>
+    <Style Selector="ToolTip">
+      <Setter Property="ContentTemplate">
+        <DataTemplate x:DataType="x:String">
+          <recording:MonitorTipText Text="{Binding .}" TextWrapping="Wrap"/>
+        </DataTemplate>
+      </Setter>
+    </Style>
     <Style Selector="TextBlock"><Setter Property="Foreground" Value="#F1F5F9"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
     <Style Selector="Button"><Setter Property="Padding" Value="7,4"/><Setter Property="FontSize" Value="12"/></Style>
     <Style Selector=":is(Button).barAction">
