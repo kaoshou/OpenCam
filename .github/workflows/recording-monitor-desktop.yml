@@ -73,6 +73,15 @@ jobs:
         with:
           dotnet-version: '10.0.404'
       - run: dotnet publish tests/ScreenRecorder.AnnotationDesktopProbe -c Release --no-self-contained -o probe
+      - uses: actions/setup-python@v5
+        if: runner.os != 'Linux'
+        with:
+          python-version: '3.12'
+      - name: Provide FFmpeg for the recording view model
+        if: runner.os != 'Linux'
+        run: |
+          python -m pip install imageio-ffmpeg==0.6.0
+          python -c "import imageio_ffmpeg, os, shutil; shutil.copy2(imageio_ffmpeg.get_ffmpeg_exe(), 'probe/ffmpeg' + ('.exe' if os.name == 'nt' else ''))"
       - name: Check localized controls and open tooltips at native desktop scale
         if: runner.os != 'Linux'
         run: dotnet probe/ScreenRecorder.AnnotationDesktopProbe.dll --monitor-layout native
@@ -80,7 +89,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y xvfb fonts-noto-cjk
+          sudo apt-get install -y xvfb fonts-noto-cjk ffmpeg
           for size in 1920x1080 640x480; do
             for scale in 1 1.25 1.5 1.75 2; do
               AVALONIA_GLOBAL_SCALE_FACTOR="$scale" xvfb-run -a -s "-screen 0 ${size}x24" \

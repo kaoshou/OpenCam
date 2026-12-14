@@ -112,7 +112,8 @@ public sealed class MonitorLayoutProbe : Application
         {
             var layout = label.TextLayout;
             var scale = TopLevel.GetTopLevel(label)!.RenderScaling;
-            var layoutSize = new Size(layout.WidthIncludingTrailingWhitespace, layout.Height);
+            // A wrap can leave a trailing space past the line edge without clipping a glyph.
+            var layoutSize = new Size(layout.Width, layout.Height);
             // Permit half a physical pixel for layout rounding.
             double epsilon = .51 / scale;
             if (layout.TextLines.Any(l => l.HasCollapsed) || layout.TextLines.Sum(l => l.Length) < label.Text!.Length ||
