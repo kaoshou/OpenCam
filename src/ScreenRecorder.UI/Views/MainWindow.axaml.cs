@@ -171,7 +171,7 @@ public partial class MainWindow : Window
         if (e.PropertyName is nameof(MainViewModel.IsRecording) or nameof(MainViewModel.IsPaused) or nameof(MainViewModel.IsPreparing)
             or nameof(MainViewModel.StatusMessage) or nameof(MainViewModel.MonitorBarEnabled) or nameof(MainViewModel.MonitorAlert) or nameof(MainViewModel.IsMicrophoneSilenceWarningActive))
             QueueMonitorUpdate();
-        if (e.PropertyName is nameof(MainViewModel.SelectedMonitor) or nameof(MainViewModel.IsCustomRegion)
+        if (e.PropertyName is nameof(MainViewModel.MonitorCaptureBounds) or nameof(MainViewModel.SelectedMonitor) or nameof(MainViewModel.IsCustomRegion)
             or nameof(MainViewModel.RegionX) or nameof(MainViewModel.RegionY) or nameof(MainViewModel.RegionWidth) or nameof(MainViewModel.RegionHeight))
             _monitorBar?.RefreshTargetScreen();
         if(e.PropertyName is nameof(MainViewModel.IsRecording) or nameof(MainViewModel.IsPaused) or nameof(MainViewModel.IsPreparing)

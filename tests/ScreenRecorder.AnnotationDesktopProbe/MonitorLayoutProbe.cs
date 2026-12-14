@@ -16,7 +16,7 @@ using ScreenRecorder.UI.ViewModels;
 
 namespace ScreenRecorder.AnnotationDesktopProbe;
 
-public sealed class MonitorLayoutProbe : Application
+public sealed partial class MonitorLayoutProbe : Application
 {
     public override void Initialize() => Styles.Add(new FluentTheme());
 
@@ -30,6 +30,8 @@ public sealed class MonitorLayoutProbe : Application
             {
                 foreach (var language in Enum.GetValues<AppLanguage>())
                     await VerifyLanguage(language, desktop.Args![1]);
+                if (OperatingSystem.IsMacOS() && desktop.Args![1] == "2")
+                    await VerifyMonitorDrag();
                 desktop.Shutdown(0);
             }
             catch (Exception error) { Console.Error.WriteLine(error); desktop.Shutdown(1); }
@@ -101,10 +103,7 @@ public sealed class MonitorLayoutProbe : Application
                     {
                         // Pointer-placed popups use the last mouse move received by the window.
                         var point = target.PointToScreen(new Point(target.Bounds.Width / 2, target.Bounds.Height / 2));
-                        var move = CGEventCreateMouseEvent(0, 5, new CGPoint(point.X, point.Y), 0);
-                        if (move == 0) throw new InvalidOperationException("Cannot create a native mouse move.");
-                        CGEventPost(1, move);
-                        CFRelease(move);
+                        PostMouse(5, point);
                         await Task.Delay(150);
                     }
                     ToolTip.SetIsOpen(target, true);

@@ -518,7 +518,7 @@ public partial class LocalizationService
         ["MonitorBarUnpinAction"] = "固定を解除して自動的に折りたたむ",
         ["MonitorBarHide"] = "バーを隠す",
         ["MonitorBarChecking"] = "録画状態を確認中",
-        ["MonitorBarDrag"] = "ドラッグして移動",
+        ["MonitorBarDrag"] = "タイマーをドラッグして別の画面に移動",
         ["MonitorBarMore"] = "その他の操作",
         ["MonitorInterrupted"] = "録画が中断されました",
         ["MicrophoneSilenceReminderSetting"] = "マイクの無音または小さすぎる音量が続いたら通知（既定でオン）",

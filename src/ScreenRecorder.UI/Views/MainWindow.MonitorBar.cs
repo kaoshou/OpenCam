@@ -8,6 +8,7 @@ namespace ScreenRecorder.UI.Views;
 public partial class MainWindow
 {
     private RecordingMonitorBar? _monitorBar;
+    private (Avalonia.Platform.Screen Recording, Avalonia.Platform.Screen Destination)? _manualMonitorPlacement;
     private bool _monitorUpdateQueued, _monitorHidden, _monitorStarted;
     private string? _lastMonitorAlertKey;
 
@@ -32,6 +33,7 @@ public partial class MainWindow
     {
         _monitorBar?.Close();
         _monitorBar = null;
+        _manualMonitorPlacement = null;
         _lastMonitorAlertKey = null;
         _monitorHidden = _monitorStarted = false;
         RecallMonitorButton.IsVisible = false;
@@ -63,10 +65,12 @@ public partial class MainWindow
             {
                 if (_monitorBar == null)
                 {
-                    var bar = new RecordingMonitorBar(vm, this, () => OpenScreenAnnotations(startWithPen: true), () => _monitorBar?.Close());
+                    var bar = new RecordingMonitorBar(vm, this, () => OpenScreenAnnotations(startWithPen: true), () => _monitorBar?.Close())
+                    { ManualPlacement = _manualMonitorPlacement };
                     bar.Closed += (_, _) =>
                     {
                         if (!ReferenceEquals(_monitorBar, bar)) return;
+                        _manualMonitorPlacement = bar.ManualPlacement;
                         _monitorHidden = true;
                         RecallMonitorButton.IsVisible = true;
                         _monitorBar = null;

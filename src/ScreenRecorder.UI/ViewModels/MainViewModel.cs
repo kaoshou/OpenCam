@@ -183,7 +183,9 @@ public partial class MainViewModel : ObservableObject
         (OperatingSystem.IsMacOS() && _nativeCaptureEnabled);
     private void SetActualCapture(CaptureSelection? value)
     {
+        var previousBounds = MonitorCaptureBounds;
         _actualCapture = value;
+        if (previousBounds != MonitorCaptureBounds) OnPropertyChanged(nameof(MonitorCaptureBounds));
         OnPropertyChanged(nameof(ActualCaptureText));
     }
 

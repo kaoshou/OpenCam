@@ -14,8 +14,10 @@ internal partial class RecordingMonitorBar : Window
 {
     private readonly MainViewModel _vm;
     private readonly Window _main;
-    private PixelPoint? _dragOrigin;
-    private int _dragLeft;
+    private PixelPoint? _lastDragPoint;
+    private double _grabX;
+    private Screen? _recordingScreen;
+    internal (Screen Recording, Screen Destination)? ManualPlacement { get; set; }
     private Screen? _targetScreen;
     private bool _keyboardNavigation;
     private double _offset;
@@ -44,13 +46,13 @@ internal partial class RecordingMonitorBar : Window
         LostFocus += (_, _) => ScheduleCollapse();
         Summary.Click += (_, _) => Expand();
         Summary.AddHandler(PointerPressedEvent, StartDrag, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        Summary.PointerMoved += MoveDrag;
+        Summary.AddHandler(PointerMovedEvent, MoveDrag, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
         Summary.AddHandler(PointerReleasedEvent, EndDrag, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        Summary.PointerCaptureLost += (_, _) => _dragOrigin = null;
+        Summary.PointerCaptureLost += (_, _) => _lastDragPoint = null;
         _collapse.Tick += (_, _) =>
         {
             _collapse.Stop();
-            if (Pin.IsChecked != true && !IsPointerOver && !(_keyboardNavigation && IsKeyboardFocusWithin) && !Alert.IsVisible)
+            if (_lastDragPoint == null && Pin.IsChecked != true && !IsPointerOver && !(_keyboardNavigation && IsKeyboardFocusWithin) && !Alert.IsVisible)
                 Collapse();
         };
         Closed += (_, _) => _collapse.Stop();
@@ -98,9 +100,23 @@ internal partial class RecordingMonitorBar : Window
 
     public void RefreshTargetScreen()
     {
-        var region = _vm.ScreenAnnotationRegion;
-        _targetScreen = (region.Width > 0 ? Screens.ScreenFromPoint(new PixelPoint(region.X + region.Width / 2,
-            region.Y + region.Height / 2)) : null) ?? Screens.ScreenFromWindow(_main) ?? Screens.Primary;
+        var bounds = _vm.GetMonitorBarDesktopBounds();
+        _recordingScreen = bounds is { } rect ? Screens.ScreenFromBounds(rect) : null;
+        if (_vm.LinuxPortalSelection is { } portal)
+        {
+            // The portal grants a stream, not a desktop origin. Match only an unambiguous screen.
+            var matches = Screens.All.Where(s => s.Bounds.Width == portal.Width && s.Bounds.Height == portal.Height).Take(2).ToArray();
+            _recordingScreen = matches.Length == 1 ? matches[0] : null;
+        }
+        _recordingScreen ??= Screens.ScreenFromWindow(_main) ?? Screens.Primary;
+        if (ManualPlacement is { } manual && Equals(_recordingScreen, manual.Recording) &&
+            Screens.All.Contains(manual.Destination))
+            _targetScreen = manual.Destination;
+        else
+        {
+            ManualPlacement = null;
+            _targetScreen = _recordingScreen;
+        }
         Place();
     }
 
@@ -116,25 +132,35 @@ internal partial class RecordingMonitorBar : Window
     private void StartDrag(object? sender, PointerPressedEventArgs e)
     {
         if (!e.GetCurrentPoint(Summary).Properties.IsLeftButtonPressed) return;
+        var local = e.GetPosition(this);
+        _lastDragPoint = this.PointToScreen(local);
+        _grabX = local.X;
+        e.Pointer.Capture(Summary);
         Expand();
-        _dragOrigin = this.PointToScreen(e.GetPosition(this));
-        _dragLeft = Position.X;
     }
 
     private void MoveDrag(object? sender, PointerEventArgs e)
     {
-        if (_dragOrigin is not { } origin || _targetScreen is not { } screen) return;
-        var travel = screen.WorkingArea.Width - (int)Math.Ceiling(Bounds.Width * screen.Scaling);
-        if (travel <= 0) return;
-        var delta = this.PointToScreen(e.GetPosition(this)).X - origin.X;
-        _offset = Math.Clamp((double)(_dragLeft + delta - screen.WorkingArea.X) / travel, 0, 1);
+        if (_lastDragPoint is not { } origin || _recordingScreen == null) return;
+        var point = this.PointToScreen(e.GetPosition(this));
+        if (point == origin) return;
+        var screen = Screens.ScreenFromPoint(point);
+        if (screen == null || !screen.Bounds.Contains(point)) return;
+        _lastDragPoint = point;
+        // Keep the time display under the pointer even when desktop scale changes.
+        var area = screen.WorkingArea;
+        var travel = area.Width - Math.Ceiling(Bounds.Width * screen.Scaling);
+        if (travel > 0)
+            _offset = Math.Clamp((point.X - area.X - _grabX * screen.Scaling) / travel, 0, 1);
+        ManualPlacement = Equals(screen, _recordingScreen) ? null : (_recordingScreen, screen);
+        _targetScreen = screen;
         Place();
     }
 
     private void EndDrag(object? sender, PointerReleasedEventArgs e)
     {
-        if (_dragOrigin == null) return;
-        _dragOrigin = null;
+        if (_lastDragPoint == null) return;
+        _lastDragPoint = null;
         if (_offset != _vm.MonitorBarOffset) _vm.SaveMonitorPlacement(Pin.IsChecked == true, _offset);
     }
 }
