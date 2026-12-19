@@ -409,6 +409,66 @@ public partial class ProjectConcatExportTests
         }
     }
 
+    [NativeMediaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SmartJoinKeepsStereoPulsesOnTheSampleClockAcrossAnOffGridCut(bool optimize)
+    {
+        // 17 seconds ends inside an AAC packet. Put a 1 ms pulse at a
+        // distinct position per channel and clip in every second.
+        const int seconds = 17, rate = 48000;
+        var root = Directory.CreateTempSubdirectory("OpenCam-aac-pulses-");
+        try
+        {
+            var ffmpeg = FFmpegDiscovery.FindFFmpegExecutable()!;
+            IProjectMediaProcess process = OperatingSystem.IsWindows()
+                ? new WindowsProjectMediaProcess(ffmpeg) : new MacProjectMediaProcess(ffmpeg);
+            var paths = new[] { Path.Combine(root.FullName, "left.mkv"), Path.Combine(root.FullName, "right.mkv") };
+            static int Marker(int clip, int channel) => channel == 0 ? 6000 + clip * 240 : 30000 + clip * 130;
+            for (var i = 0; i < paths.Length; i++)
+            {
+                string Pulse(int ch) => $"0.72*max(0\\,1-abs(mod(n\\,48000)-{Marker(i, ch)})/24)";
+                var stereo = $"0.04*sin(2*PI*{487 + i * 20}*t)+{Pulse(0)}|0.04*sin(2*PI*{823 + i * 24}*t)-{Pulse(1)}";
+                await RecordingContentExportIntegrationTests.Run(ffmpeg,
+                    ["-f", "lavfi", "-i", $"aevalsrc={stereo}:s={rate}:d={seconds}",
+                     "-c:a", "aac", "-b:a", "192k", "-live", "1", paths[i]]);
+            }
+            var project = ProjectExportStrategyTests.Project(2);
+            var plan = ProjectRenderPlan.Create(project with
+            {
+                Sources = [project.Sources[0] with { Timing = new(new(1, 1000), 0, seconds * 1000) }],
+                Clips = [..project.Clips.Select(c => c with { OutPts = seconds * 1000 })]
+            });
+            var count = plan.AudioSampleCount;
+            var job = ProjectMediaJob.EncodeAacChunk(plan, new(0, count, 0, count, 0, 1), optimizeLongRanges: optimize);
+            var path = Path.Combine(root.FullName, "pulses.m4a");
+            await using var first = File.OpenRead(paths[0]);
+            await using var second = File.OpenRead(paths[1]);
+            await using (var output = File.Create(path))
+                await process.RunAsync(job, [first, second], output, default);
+            var pcm = await RecordingContentExportIntegrationTests.Run(ffmpeg,
+                ["-xerror", "-i", path, "-f", "f32le", "pipe:1"]);
+            Assert.InRange(pcm.Length / 8L, count, count + 1023);
+            for (var s = 0; s < seconds * 2; s++)
+            for (var ch = 0; ch < 2; ch++)
+            {
+                var peak = 0f;
+                int position = -1;
+                for (var n = 0; n < rate; n++)
+                {
+                    var sample = BitConverter.ToSingle(pcm, ((s * rate + n) * 2 + ch) * 4);
+                    Assert.True(float.IsFinite(sample));
+                    if (Math.Abs(sample) <= Math.Abs(peak)) continue;
+                    peak = sample;
+                    position = n;
+                }
+                Assert.True((ch == 0 ? peak : -peak) > .5f);
+                Assert.InRange(Math.Abs(position - Marker(s / seconds, ch)), 0, 2);
+            }
+        }
+        finally { root.Delete(true); }
+    }
+
     [Fact]
     public async Task ExportRangeInspectionSharesOnlyTheSourceClockAndRejectsAnInvalidCut()
     {

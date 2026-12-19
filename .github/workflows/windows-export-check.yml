@@ -1,4 +1,4 @@
-name: OpenCam Windows 12-segment AAC export verification
+name: OpenCam Windows export stereo and AAC tests
 on:
   push:
     branches: [codex/export-windows-20261219]
@@ -12,7 +12,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 8
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.404
@@ -27,29 +26,17 @@ jobs:
           if (!$tools) { throw 'Missing tools' }
           $tools.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           Get-CimInstance Win32_Processor | Format-Table Name,NumberOfLogicalProcessors
-      - name: Build exporter and measure software AAC options
+      - name: Test progress polling, AAC checks, cuts, cancellation, errors and source preservation
         shell: pwsh
         run: |
           ffmpeg -version
-          ffmpeg -hide_banner -encoders | Select-String 'aac'
-          dotnet build scripts/export-check/Benchmark.csproj -c Release
-          if ($LASTEXITCODE) { throw 'Build failed' }
-          git archive --format=zip --output=baseline.zip 0e919393207a5ee33f4b9783b948bbe0988f1fb0
-          if ($LASTEXITCODE) { throw 'Missing baseline' }
-          Expand-Archive baseline.zip baseline
-          dotnet build baseline/scripts/export-check/Benchmark.csproj -c Release
-          if ($LASTEXITCODE) { throw 'Baseline build failed' }
-      - name: Measure 65 minutes, compare packets, check 11 joins and decode
+          dotnet test tests/ScreenRecorder.Media.Tests -c Release --filter 'FullyQualifiedName~WindowsProjectMediaTests|FullyQualifiedName~SmartJoin|FullyQualifiedName~JoinCheckRejects|FullyQualifiedName~NativeAacValidationChecks' --logger 'console;verbosity=normal'
+          if ($LASTEXITCODE) { throw 'Windows tests failed' }
+      - name: Export variable length clips and check independent stereo pulses
+        if: always()
         shell: pwsh
         run: |
-          $b = 'scripts/export-check/bin/Release/net10.0/Benchmark.dll'
-          $a = "baseline/$b"
-          python -u scripts/export-check/run.py $a $b $b $a
-          if ($LASTEXITCODE) { throw 'Windows export did not pass' }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: windows-export-logs
-          path: run*.log
-          if-no-files-found: ignore
-          retention-days: 7
+          dotnet build scripts/export-check/Benchmark.csproj -c Release
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          python -u scripts/export-check/run.py --pulses scripts/export-check/bin/Release/net10.0/Benchmark.dll
+          if ($LASTEXITCODE) { throw 'Stereo validation failed' }

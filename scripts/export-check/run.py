@@ -92,7 +92,61 @@ def verify(label):
     checkCopies(p)
     assert 'Smart join verified: 31125504/187200000' in log
     assert 'on 4 workers' in log
+def pulse_fixture(path,duration,i):
+    left = f"0.04*sin(2*PI*{487+i*20}*t)+0.72*max(0\\,1-abs(mod(n\\,48000)-{6000+i*240})/24)"
+    right = f"0.04*sin(2*PI*{823+i*24}*t)-0.72*max(0\\,1-abs(mod(n\\,48000)-{30000+i*130})/24)"
+    color = ('red','blue')[i%2]
+    run('-f','lavfi','-i',f'color={color}:s=128x72:r=20:d={duration}',
+        '-f','lavfi','-i',f'aevalsrc={left}|{right}:s=48000:d={duration}',
+        '-c:v','libx264','-bf','0','-g','40','-preset','veryfast','-c:a','aac',
+        '-b:a','192k','-live','1','-cluster_time_limit','1000',path)
+
+def check_pulses(p,durations):
+    cmd=['ffmpeg','-nostdin','-v','error','-xerror','-i',p,'-map','0:a:0','-f','f32le','pipe:1']
+    worst=0
+    peaks=[]
+    with sp.Popen(cmd, stdout=sp.PIPE) as ff:
+        try:
+            for i,duration in enumerate(durations):
+                for j in range(duration):
+                    block=array.array('f',ff.stdout.read(96000*4))
+                    assert len(block)==96000
+                    for ch,at in enumerate((6000+i*240,30000+i*130)):
+                        a=block[ch::2]
+                        lo,hi=min(a),max(a)
+                        spike=hi if ch==0 else lo
+                        assert -.99<lo<hi<.99 and abs(spike)>.5,(i,j,ch,lo,hi)
+                        peaks.append(abs(spike))
+                        worst=max(worst,abs(a.index(spike)-at))
+            assert len(ff.stdout.read())<1024*8
+            assert ff.wait()==0
+        finally:
+            if ff.poll() is None:ff.kill()
+    print('Pulse markers',len(peaks),'max error in samples',worst,'min peak',min(peaks),flush=True)
+    assert worst<=2
+
+def pulses(dll):
+    durations=[31,34,39,36,41,38,33,44,35,46,37,42]
+    print('Pulse fixture durations',durations,'total',sum(durations),flush=True)
+    for i,(f,seconds) in enumerate(zip(files,durations)):
+        pulse_fixture(f,seconds,i)
+    export('pulse',dll)
+    log=Path('pulse.log').read_text(encoding='utf8')
+    p=Path(re.search('RESULT=(.*)',log)[1])
+    assert 'Smart join verified:' in log and 'completed=True' in log
+    expected=[]
+    for i,f in enumerate(files):
+        assert digest(next(p.parent.rglob(f'{i}.mkv')))==digest(f)
+        expected+=hashes(f)
+    assert len(expected)==20*sum(durations) and hashes(p)==expected
+    assert checkAudio(p,sum(durations),True)==48000*sum(durations)
+    check_pulses(p,durations)
+    sp.run(['ffmpeg','-nostdin','-v','error','-xerror','-i',p,'-map','0:v','-map','0:a','-f','null','-'],check=True)
+    print('Pulse project DECODE PASS, sources, video and audio timing verified',flush=True)
+
 if __name__=='__main__':
+    if sys.argv[1]=='--pulses':
+        pulses(sys.argv[2]);sys.exit(0)
     print(platform.platform(),os.cpu_count(),flush=True)
     prepare()
     for i,tool in enumerate(sys.argv[1:]):
