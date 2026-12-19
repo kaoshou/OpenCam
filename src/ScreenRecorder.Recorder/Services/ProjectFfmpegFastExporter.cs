@@ -11,6 +11,16 @@ namespace ScreenRecorder.Recorder.Services;
 
 public sealed partial class ProjectFfmpegExporter
 {
+    internal static int AudioWorkerLimit(bool windows, int cores, long samples)
+    {
+        // The Windows software AAC encoder processes one range per core. Only
+        // parallelize further on long timelines. TryPlan also bounds fan-out by
+        // the duration that actually needs encoding, excluding copied packets.
+        if (samples >= 10L * 60 * 48000 && cores >= (windows ? 4 : 8))
+            return Math.Min(cores, 6);
+        return Math.Clamp(cores / 2, 1, 4);
+    }
+
     private async Task<RecordingExportResult?> TryFastExportAsync(IProjectHandle owner, RecordingProject snapshot,
         ProjectRenderPlan plan, BoundDirectory directory, string temporary, Guid exportId, Func<string, FileStream> create,
         HashSet<string> owned, IProgress<double> progress, CancellationToken ct)
@@ -49,11 +59,8 @@ public sealed partial class ProjectFfmpegExporter
                 decision.Strategy, decision.Reason, evidence.Count, watch.ElapsedMilliseconds);
             if (decision.Strategy == ProjectExportStrategy.Render) return null;
             var directAudio = decision.Strategy == ProjectExportStrategy.ConcatCopy && evidence[0].Audio is not null;
-            // Keep capacity for other desktop tasks. Avoid the extra reads and
-            // splice checks on short projects and on low-core machines.
-            int cores = Environment.ProcessorCount;
-            var workers = process is not IProjectMediaWorkerFactory ? 1 :
-                cores >= 8 && plan.AudioSampleCount >= 10L * 60 * 48000 ? 6 : Math.Clamp(cores / 2, 1, 4);
+            var workers = process is IProjectMediaWorkerFactory
+                ? AudioWorkerLimit(OperatingSystem.IsWindows(), Environment.ProcessorCount, plan.AudioSampleCount) : 1;
             var smart = ProjectSmartJoin.TryPlan(plan, evidence, workers);
             if (decision.Strategy == ProjectExportStrategy.SmartRender)
             {

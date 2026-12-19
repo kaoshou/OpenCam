@@ -158,7 +158,10 @@ public sealed class MacProjectMediaProcess : IProjectMediaProcess, IProjectStrea
                     reaped = errno == 10; // ECHILD: never signal a potentially reused PID.
                     throw new Win32Exception(errno);
                 }
-                var progress = (destination?.Length ?? 0) + counted.Count + sourceFds.Sum(fd => lseek(fd, 0, 1));
+                // Short reads already have a fixed deadline. For long jobs,
+                // observe the shared offset without performing any seek.
+                var progress = (destination?.Length ?? 0) + counted.Count +
+                    (job.IsLongRunning ? sourceFds.Sum(InputPosition) : 0);
                 if (progress != lastProgress) { lastProgress = progress; activity.Restart(); }
                 if (job.IsLongRunning && activity.Elapsed > TimeSpan.FromSeconds(30)) timeout.Cancel();
                 overQuota |= destination is not null && destination.Length > limit;
@@ -281,5 +284,23 @@ public sealed class MacProjectMediaProcess : IProjectMediaProcess, IProjectStrea
     private static extern int fcntlArm64(int fd, int command, nint x2, nint x3, nint x4, nint x5, nint x6, nint x7, nint argument);
     [DllImport(Lib, SetLastError = true)] private static extern int waitpid(int pid, out int status, int options);
     [DllImport(Lib, SetLastError = true)] private static extern int kill(int pid, int signal);
-    [DllImport(Lib, SetLastError = true)] private static extern long lseek(int fd, long offset, int whence);
+    // lseek(fd, 0, SEEK_CUR) can rewind a concurrent read on Darwin.
+    // proc_pidfdinfo inspects our own descriptor without changing the
+    // position inherited by FFmpeg. If unavailable, rely on output activity.
+    internal static long InputPosition(int fd)
+    {
+        const int vnodeInfo = 1; // PROC_PIDFDVNODEINFO
+        return proc_pidfdinfo(Environment.ProcessId, fd, vnodeInfo, out var info, VnodeInfo.Size) == VnodeInfo.Size
+            ? info.Offset : 0;
+    }
+
+    [StructLayout(LayoutKind.Explicit, Size = VnodeInfo.Size)]
+    private struct VnodeInfo
+    {
+        public const int Size = 176; // Darwin vnode_fdinfo, 64-bit
+        [FieldOffset(8)] public long Offset; // pfi.fi_offset
+    }
+
+    [DllImport(Lib)]
+    private static extern int proc_pidfdinfo(int pid, int fd, int flavor, out VnodeInfo info, int size);
 }

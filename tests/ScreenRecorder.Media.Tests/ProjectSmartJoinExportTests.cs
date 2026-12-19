@@ -12,6 +12,19 @@ namespace ScreenRecorder.Media.Tests;
 
 public partial class ProjectConcatExportTests
 {
+    [Theory]
+    [InlineData(true, 1, 3900, 1)]
+    [InlineData(true, 2, 3900, 1)]
+    [InlineData(true, 4, 599, 2)]
+    [InlineData(true, 4, 600, 4)]
+    [InlineData(true, 4, 3900, 4)]
+    [InlineData(true, 6, 3900, 6)]
+    [InlineData(true, 32, 3900, 6)]
+    [InlineData(false, 4, 3900, 2)]
+    [InlineData(false, 8, 3900, 6)]
+    public void SmartJoinBoundsAudioWorkersByPlatformLengthAndCpu(bool windows, int cores, int seconds, int expected) =>
+        Assert.Equal(expected, ProjectFfmpegExporter.AudioWorkerLimit(windows, cores, seconds * 48000L));
+
     [NativeMediaTheory]
     [InlineData(4)] // Adjacent pieces of a split
     [InlineData(5)] // Drop a middle range, second piece starts on a keyframe
