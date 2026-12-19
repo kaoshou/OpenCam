@@ -74,9 +74,9 @@ def checkCopies(p, log, label):
         start=sum(durations[:i])*48000
         if (start+pad)%1024:continue
         src=packets(files[i])
-        left=24 if shifted else 0
+        left=24 if i else 0
         right=d*48000//1024-24
-        if not shifted:right=right//3*3
+        if not i:right=right//3*3
         dest=(start+pad)//1024
         assert len(src)==1+(d*48000+1023)//1024
         assert got[1+dest+left:1+dest+right]==src[1+left:1+right],(label,i,dest,len(got))
