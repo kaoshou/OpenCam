@@ -142,7 +142,7 @@ def check_pulses(p,durations):
     assert worst<=2
 
 def pulses(dll):
-    durations=[31,34,39,36,41,38,33,44,35,46,37,42]
+    durations=[29,32,42,38,32,43,29,40,48,32,40,51]
     print('Pulse fixture durations',durations,'total',sum(durations),flush=True)
     for i,(f,seconds) in enumerate(zip(files,durations)):
         pulse_fixture(f,seconds,i)
@@ -150,6 +150,7 @@ def pulses(dll):
     log=Path('pulse.log').read_text(encoding='utf8')
     p=Path(re.search('RESULT=(.*)',log)[1])
     assert 'Smart join verified:' in log and 'completed=True' in log
+    assert 'AAC alignment: 640 extra priming samples, MP4 skip 1664' in log
     expected=[]
     for i,f in enumerate(files):
         assert digest(next(p.parent.rglob(f'{i}.mkv')))==digest(f)

@@ -402,6 +402,10 @@ public partial class ProjectConcatExportTests
             var join = ProjectSmartJoin.TryPlan(plan, evidence, workers);
             Assert.NotNull(join);
             Assert.True(join.CopiedSamples > plan.AudioSampleCount * .80);
+            Assert.Equal(640, join.LeadingSamples);
+            Assert.Equal(1664, join.SkipSamples);
+            Assert.Equal(640, join.Chunks[0].LeadingSamples);
+            Assert.All(join.Chunks.Skip(1), c => Assert.Equal(0, c.LeadingSamples));
             Assert.Equal(0, join.Chunks[0].Start);
             Assert.Equal(plan.AudioSampleCount, join.Chunks[^1].End);
             foreach (var (left, right) in join.Chunks.Zip(join.Chunks.Skip(1)))
@@ -443,6 +447,7 @@ public partial class ProjectConcatExportTests
             foreach (var (left, right) in join.Chunks.Zip(join.Chunks.Skip(1)))
                 Assert.Equal(left.End, right.Start);
             Assert.Equal(187200000, join.TotalSamples);
+            Assert.Equal(0, join.LeadingSamples);
             Assert.InRange(join.CopiedSamples, 647 * 48000L, 650 * 48000L);
             Assert.Equal(182814, join.Packets);
         }

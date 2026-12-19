@@ -10,6 +10,10 @@ public sealed partial class ProjectWorkspaceViewModel
     private bool _previewPointerUnavailable;
     private long? _failedPreviewTicks;
     private long _previewEpoch, _scrubSequence;
+    // The frame service starts a decode and returns null pixels. Only a
+    // second query with that same key can collect the completed picture.
+    // Keep one decode in flight. PlayheadTicks is the latest queued target.
+    private long? _scrubDecodeTicks;
     private bool _previewNeedsRefresh;
     private bool _scrubbing, _resumeAfterScrub;
     private Task<bool>? _scrubStop;
@@ -21,6 +25,8 @@ public sealed partial class ProjectWorkspaceViewModel
     {
         if (_scrubbing || !CanEditTimeline) return;
         _scrubbing = true;
+        _scrubDecodeTicks = null;
+        ++_previewEpoch;
         ++_scrubSequence;
         _resumeAfterScrub = IsPlayingPreview;
         _scrubStop = IsPlayingPreview ? StopPreviewAsync() : Task.FromResult(true);
@@ -34,6 +40,7 @@ public sealed partial class ProjectWorkspaceViewModel
         var stopped = await (_scrubStop ?? Task.FromResult(true));
         if (sequence != _scrubSequence || !_scrubbing) return;
         _scrubbing = false;
+        _scrubDecodeTicks = null;
         ++_previewEpoch;
         _previewNeedsRefresh = true;
         var resume = stopped && _resumeAfterScrub && _playbackIntent == _scrubPlaybackIntent && CanEditTimeline;
@@ -55,6 +62,7 @@ public sealed partial class ProjectWorkspaceViewModel
         ++_previewEpoch;
         ++_scrubSequence;
         _scrubbing = false;
+        _scrubDecodeTicks = null;
         _resumeAfterScrub = false;
         _previewNeedsRefresh = keepFrame;
         if (!keepFrame) PreviewFrame = null;
@@ -67,13 +75,18 @@ public sealed partial class ProjectWorkspaceViewModel
 
     public async Task PollPreviewAsync()
     {
-        if (IsPlayingPreview) { await PollPlaybackAsync(); return; }
+        if (IsPlayingPreview)
+        {
+            if (!_scrubbing) await PollPlaybackAsync();
+            return;
+        }
         if (!CanEdit || State.ProjectId is null || DurationTicks == 0 ||
             (!_previewNeedsRefresh && PreviewFrame?.TimelineTicks == PlayheadTicks &&
              _frameQuality == (_scrubbing ? ProjectPreviewQuality.P360 : PreviewQuality)) || _failedPreviewTicks == PlayheadTicks ||
             Interlocked.CompareExchange(ref _pollingPreview, 1, 0) != 0) return;
         var state = State;
-        var ticks = PlayheadTicks;
+        var ticks = _scrubDecodeTicks ?? PlayheadTicks;
+        _scrubDecodeTicks = null;
         var qualityRequest = _qualityRequest;
         var epoch = _previewEpoch;
         var intent = _playbackIntent;
@@ -102,19 +115,30 @@ public sealed partial class ProjectWorkspaceViewModel
                 !TimelineClips.Any(c => c.ClipId == frame.ClipId && ticks >= c.StartTicks && ticks < c.EndTicks)) return;
             if (frame.Error is not null || (frame.Rgba is not null && !frame.HasValidPixels))
             { _failedPreviewTicks = ticks; return; }
-            if (frame.Rgba is null) return;
+            // Do not present a late picture from the previous clip. Within
+            // a clip, publish intermediate pictures even while moving.
+            if (_scrubbing && ticks != PlayheadTicks && !TimelineClips.Any(c =>
+                c.ClipId == frame.ClipId && PlayheadTicks >= c.StartTicks && PlayheadTicks < c.EndTicks))
+                return;
+            if (frame.Rgba is null)
+            {
+                if (_scrubbing) _scrubDecodeTicks = ticks;
+                return;
+            }
             PreviewFrame = frame;
             _frameQuality = quality;
             _previewNeedsRefresh = false;
             _previewPointerUnavailable = frame.PointerUnavailable;
             OnPropertyChanged(nameof(PreviewFrame));
             OnPropertyChanged(nameof(PreviewResolutionText));
+            if (_scrubbing && ticks != PlayheadTicks) RequestPreviewRefresh();
         }
         catch (Exception ex)
         {
             Serilog.Log.Debug(ex, "Editor still preview failed");
             if (State.ProjectId == state.ProjectId && State.Revision == state.Revision &&
-                State.ServerInstanceId == state.ServerInstanceId && PlayheadTicks == ticks) _failedPreviewTicks = ticks;
+                State.ServerInstanceId == state.ServerInstanceId && PlayheadTicks == ticks &&
+                epoch == _previewEpoch && intent == _playbackIntent) _failedPreviewTicks = ticks;
         }
         finally
         {

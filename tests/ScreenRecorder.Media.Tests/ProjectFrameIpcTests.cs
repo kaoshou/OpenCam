@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text.Json;
+using System.Security.Cryptography;
+using ScreenRecorder.Core.Projects;
+using ScreenRecorder.Media.FFmpeg;
+using ScreenRecorder.Media.Projects;
 using ScreenRecorder.Infrastructure.IPC;
 using ScreenRecorder.Infrastructure.Projects;
 using ScreenRecorder.Recorder.Services;
@@ -160,6 +164,127 @@ public partial class RecordingEncoderLifecycleTests
         Assert.False((decoded with { Rgba = new byte[512 * 288 * 4] }).HasValidPixels);
         await using var controlClient = new NamedPipeIpcClient(name + "-frames", key);
         Assert.False((await controlClient.SendCommandAsync("GetProjectFrame", new ProjectRequest())).Success);
+    }
+
+    [NativeMediaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProjectFrame_DecodesLiveScrubPixelsAcrossClipsAndSettlesAtFullQuality(bool reverse)
+    {
+        await using var scope = new RecordingScope();
+        var ffmpeg = FFmpegDiscovery.FindFFmpegExecutable()!;
+        IProjectMediaProcess media = OperatingSystem.IsWindows()
+            ? new ScreenRecorder.Platform.Windows.WindowsProjectMediaProcess(ffmpeg)
+            : new ScreenRecorder.Platform.macOS.MacProjectMediaProcess(ffmpeg);
+        var store = new JsonProjectStore();
+        string manifest;
+        await using (var owner = await store.CreateAsync(scope.Configuration.OutputDirectory, "Seek"))
+        {
+            manifest = Path.Combine(owner.ProjectDirectory, "project.opencam");
+            const string relative = "sources/colors.mkv";
+            var path = Path.Combine(owner.ProjectDirectory, relative);
+            await RecordingContentExportIntegrationTests.Run(ffmpeg, ["-f", "lavfi", "-i",
+                "color=c=blue:s=1280x720:r=20:d=5", "-f", "lavfi", "-i", "color=c=red:s=1280x720:r=20:d=5",
+                "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[out]", "-map", "[out]", "-c:v", "libx264",
+                "-g", "40", "-preset", "ultrafast", path]);
+            var source = new ProjectSource { Id = Guid.NewGuid(), SessionId = "seek", RelativePath = relative,
+                Width = 1280, Height = 720, VideoCodec = "h264", FileSize = new FileInfo(path).Length,
+                Sha256 = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(path))),
+                Timing = new(new(1, 1000), 0, 10000) };
+            await owner.SaveAsync(owner.Current with { Revision = 1, Canvas = new(1280, 720, new(20, 1)),
+                Sessions = ["seek"], Sources = [source], Clips = [..Enumerable.Range(1, 2).Select(i =>
+                    new ProjectClip { Id = Guid.NewGuid(), Name = $"Clip {i}", SourceId = source.Id, OutPts = 10000 })] }, 0);
+        }
+        await using var coordinator = new ProjectRecordingCoordinator(scope.Recorder, store, new ProjectProbeStub());
+        await using var frames = new ProjectFrameService(coordinator, media);
+        var dispatcher = new ProjectIpcDispatcher(coordinator, frames: frames);
+        var vm = new ProjectWorkspaceViewModel(new ProjectClient((command, request, ct) =>
+            dispatcher.DispatchAsync(new() { MessageType = command, PayloadJson = JsonSerializer.Serialize(request) }),
+            (request, ct) => dispatcher.DispatchMediaAsync(new() {
+                MessageType = "GetProjectFrame", PayloadJson = JsonSerializer.Serialize(request) })));
+        await vm.OpenAsync(manifest);
+        Assert.Equal(20 * TimeSpan.TicksPerSecond, vm.DurationTicks);
+        async Task Check(int seconds, bool dragging)
+        {
+            var target = seconds * TimeSpan.TicksPerSecond;
+            for (int i = 0; i < 200; i++)
+            {
+                // Move between every poll, even while the native decoder is busy.
+                if (dragging) vm.Seek(target + (reverse ? -1 : 1) * i * 40_000L);
+                await vm.PollPreviewAsync();
+                if (vm.PreviewFrame is { Rgba: { } pixels } frame &&
+                    Math.Abs(frame.TimelineTicks - target) < TimeSpan.TicksPerSecond)
+                {
+                    Assert.Equal(dragging, vm.IsScrubbingPreview);
+                    Assert.Equal(dragging ? 360 : 720, frame.PixelHeight);
+                    Assert.Equal(vm.Clips[seconds / 10].Id, frame.ClipId);
+                    Assert.True(pixels[seconds % 10 < 5 ? 2 : 0] > 225);
+                    if (!dragging) Assert.Equal(target, frame.TimelineTicks);
+                    return;
+                }
+                await Task.Delay(20);
+            }
+            Assert.Fail($"No preview at {seconds}s, {vm.Error} {vm.PreviewStatus}");
+        }
+        int[] positions = reverse ? [17, 12, 7, 2] : [2, 7, 12, 17];
+        vm.BeginPreviewScrub();
+        foreach (int seconds in positions.Take(3)) await Check(seconds, true);
+        vm.Seek(positions[^1] * TimeSpan.TicksPerSecond);
+        await vm.EndPreviewScrubAsync();
+        await Check(positions[^1], false);
+    }
+
+    [Fact]
+    public async Task ProjectFrame_ContinuousScrubCollectsPendingFramesBeforeRelease()
+    {
+        await using var scope = new RecordingScope();
+        await using var coordinator = new ProjectRecordingCoordinator(scope.Recorder, new JsonProjectStore(), new ProjectProbeStub());
+        var decoder = new HeldPcmProcess();
+        await using var frames = new ProjectFrameService(coordinator, decoder);
+        var dispatcher = new ProjectIpcDispatcher(coordinator, frames: frames);
+        var requested = new List<long>();
+        var vm = new ProjectWorkspaceViewModel(new ProjectClient((command, request, ct) =>
+            dispatcher.DispatchAsync(new() { MessageType = command, PayloadJson = JsonSerializer.Serialize(request) }),
+            (request, ct) =>
+            {
+                requested.Add(request.TimelineTicks);
+                return dispatcher.DispatchMediaAsync(new() { MessageType = "GetProjectFrame", PayloadJson = JsonSerializer.Serialize(request) });
+            }));
+        await vm.CreateAsync(scope.Configuration.OutputDirectory, "Continuous scrub");
+        await vm.StartAsync(scope.Configuration);
+        await vm.PauseAsync();
+        vm.BeginPreviewScrub();
+        vm.Seek(1_000_000);
+        await vm.DrainPreviewRequestsAsync();
+        await decoder.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        // The real service returns an empty frame until polled again
+        // with the same key. Moving must not continually cancel that work.
+        vm.Seek(2_000_000); vm.Seek(3_000_000);
+        await vm.PollPreviewAsync();
+        Assert.Equal(new long[] { 1_000_000, 1_000_000 }, requested);
+        Assert.False(decoder.Canceled.Task.IsCompleted);
+        decoder.Release.SetResult();
+        var displayed = new HashSet<long>();
+        for (var i = 0; i < 200 && displayed.Count < 3; i++)
+        {
+            vm.Seek(4_000_000 + i * 20_000);
+            await vm.PollPreviewAsync();
+            if (vm.PreviewFrame is { HasValidPixels: true } frame) displayed.Add(frame.TimelineTicks);
+            await Task.Delay(10);
+        }
+        Assert.True(vm.IsScrubbingPreview);
+        Assert.Contains(1_000_000, displayed);
+        Assert.Equal(3, displayed.Count);
+        Assert.DoesNotContain(2_000_000, requested);
+        vm.Seek(9_000_000);
+        await vm.EndPreviewScrubAsync();
+        for (var i = 0; i < 200 && vm.PreviewFrame?.TimelineTicks != 9_000_000; i++)
+        {
+            await vm.PollPreviewAsync();
+            await Task.Delay(10);
+        }
+        Assert.Equal(9_000_000, vm.PreviewFrame?.TimelineTicks);
+        await vm.FinishAsync();
     }
 
     [Fact]

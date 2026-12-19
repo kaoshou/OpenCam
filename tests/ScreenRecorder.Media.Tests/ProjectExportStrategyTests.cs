@@ -149,6 +149,22 @@ public class ProjectExportStrategyTests
     }
 
     [Theory]
+    [InlineData("1664", "0", 384, 1664)]
+    [InlineData("1664", "0", 383, -1)]
+    [InlineData("1664", "1", 384, -1)]
+    [InlineData("invalid", "0", 384, -1)]
+    public async Task PacketParserSeparatesInitialAacSkipFromFinalPadding(string skip, string middle, int tail, int expected)
+    {
+        var text = $"packet|stream_index=1|pts=-1664|dts=-1664|duration=1024|side_datum/skip_samples:skip_samples={skip}\n" +
+            $"packet|stream_index=1|pts=-640|dts=-640|duration=1024|skip_samples={middle}\n" +
+            $"packet|stream_index=1|pts=384|dts=384|duration=640|side_datum/skip_samples:discard_padding={tail}\n" +
+            "packet|stream_index=0|pts=0|dts=0|duration=50|flags=K__\n" +
+            "stream|index=0|codec_type=video|codec_name=h264|time_base=1/1000\n" +
+            "stream|index=1|codec_type=audio|codec_name=aac|profile=LC|sample_rate=48000|channels=2|time_base=1/48000";
+        Assert.Equal(expected, (await Parse(text)).Audio!.InitialSkipSamples);
+    }
+
+    [Theory]
     [InlineData("|skip_samples=1024|discard_padding=0", true)]
     [InlineData("|side_datum/skip_samples:skip_samples=1024", true)]
     [InlineData("|skip_samples=0", false)]
