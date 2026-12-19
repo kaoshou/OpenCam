@@ -19,12 +19,16 @@ public sealed class ProjectSmartJoin
     public const int ClipLimit = 24;
     public const int Overlap = Warmup * Unit;
     public readonly record struct Chunk(long Start, long End, long ReadStart, long ReadEnd, int First, int Last,
-        int Worker = 0, long? CopyFromMs = null);
+        int Worker = 0, long? CopyFromMs = null, int LeadingSamples = 0);
     public IReadOnlyList<Chunk> Chunks { get; private init; } = [];
     public int Parts => Math.Max(0, Copies * 2 - 1) + Chunks.Count;
     public long CopiedSamples => PrefixSamples - Math.Max(0, Copies - 1L) * 2 * Warmup * Unit
         + Chunks.Sum(c => c.CopyFromMs.HasValue ? c.End - c.Start : 0);
-    public long Packets => Priming + (TotalSamples + Unit - 1) / Unit;
+    // One MP4 start trim for the whole track. The published sample at
+    // time zero and all subsequent clip boundaries stay exactly in place.
+    public int LeadingSamples { get; private init; }
+    public int SkipSamples => Priming * Unit + LeadingSamples;
+    public long Packets => (TotalSamples + SkipSamples + Unit - 1) / Unit;
 
     private ProjectSmartJoin(int copies, long prefix, int priming, bool tail, long total)
         => (Copies, PrefixSamples, Priming, HasTail, TotalSamples) = (copies, prefix, priming, tail, total);
@@ -50,7 +54,7 @@ public sealed class ProjectSmartJoin
                 a.PacketHash.Length == 0 || Math.Abs(a.EndSeconds * 48000 - samples) > Unit)
                 return null;
         }
-        ProjectSmartJoin EncodeFrom(int copies, long prefix)
+        ProjectSmartJoin EncodeFrom(int copies, long prefix, int leading = 0)
         {
             // A fractional join does not imply a fractional offset forever.
             // Resume at any later clip where source and output AAC packets
@@ -60,18 +64,18 @@ public sealed class ProjectSmartJoin
             {
                 var part = plan.Clips[i];
                 var shift = checked(part.Clip.InPts * 48 - part.StartAudioSample);
-                if (shift % Unit != 0 || part.EndAudioSample - part.StartAudioSample < 3 * 48000) continue;
-                long begin = (part.StartAudioSample + Unit - 1) / Unit * Unit + Overlap;
-                long finish = part.EndAudioSample / Unit * Unit - Overlap;
+                if ((shift - leading) % Unit != 0 || part.EndAudioSample - part.StartAudioSample < 3 * 48000) continue;
+                long begin = (part.StartAudioSample + leading + Unit - 1) / Unit * Unit - leading + Overlap;
+                long finish = (part.EndAudioSample + leading) / Unit * Unit - leading - Overlap;
                 // Seek on the proven millisecond grid, never relative to
                 // FFmpeg's preroll-adjusted format start.
                 spans.Add(new(begin, finish, begin, finish, i, i,
                     CopyFromMs: checked(begin + shift + 24) / 48));
             }
-            var length = plan.AudioSampleCount - prefix - spans.Sum(s => s.End - s.Start);
+            var length = plan.AudioSampleCount + leading - prefix - spans.Sum(s => s.End - s.Start);
             int count = (int)Math.Min(Math.Clamp(workers, 1, 6), Math.Max(1, length / (30 * 48000)));
             var chunks = new List<Chunk>();
-            long start = prefix, encoded = 0;
+            long start = prefix, encoded = leading;
             int worker = 0;
             // Balance only the samples requiring encoding, not the duration
             // of copied spans. No more than 'count' workers run at once.
@@ -86,7 +90,8 @@ public sealed class ProjectSmartJoin
                     int first = 0, last = plan.Clips.Length - 1;
                     while (plan.Clips[first].EndAudioSample <= readStart) first++;
                     while (plan.Clips[last].StartAudioSample >= readEnd) last--;
-                    chunks.Add(new(start, end, readStart, readEnd, first, last, worker));
+                    chunks.Add(new(start, end, readStart, readEnd, first, last, worker,
+                        LeadingSamples: start == 0 ? leading : 0));
                     encoded += end - start;
                     start = end;
                     if (encoded == split && worker + 1 < count) worker++;
@@ -100,7 +105,26 @@ public sealed class ProjectSmartJoin
             }
             EncodeTo(plan.AudioSampleCount);
             return new(copies, prefix, copies == 0 ? 1 : priming, true, plan.AudioSampleCount)
-                { VideoOffset = trimmed ? 0 : evidence[0].FormatStartSeconds, Chunks = chunks };
+                { VideoOffset = trimmed ? 0 : evidence[0].FormatStartSeconds, Chunks = chunks, LeadingSamples = leading };
+        }
+        ProjectSmartJoin BestAlignment(ProjectSmartJoin usual)
+        {
+            // A short introduction can displace every following clip by
+            // the same fraction of a packet. Compare the *total* whole
+            // packets retained on each possible grid, after splice guards.
+            // Never round a join, insert silence between clips or change edits.
+            if (trimmed || priming != 1 || plan.AudioSampleCount - usual.CopiedSamples < 30L * 48000)
+                return usual;
+            var best = usual;
+            foreach (int pad in plan.Clips.Select(part =>
+                (int)((Unit - part.StartAudioSample % Unit) % Unit)).Distinct())
+            {
+                if (pad == 0) continue;
+                var candidate = EncodeFrom(0, 0, pad);
+                if (candidate.CopiedSamples > best.CopiedSamples) best = candidate;
+            }
+            // Prefer the ordinary encoder delay for ties and small gains.
+            return best.CopiedSamples - usual.CopiedSamples >= 30L * 48000 ? best : usual;
         }
         // Never publish discarded preroll from an edit at the beginning.
         // A later clip can be copied only if its source and output clocks
@@ -126,7 +150,7 @@ public sealed class ProjectSmartJoin
             // material on one sample clock, including overlap for AAC's MDCT.
             // Three AAC packets span exactly 64 ms in Matroska.
             var prefix = (end / Unit - Warmup) / 3 * 3 * Unit;
-            return EncodeFrom(i + 1, prefix);
+            return BestAlignment(EncodeFrom(i + 1, prefix));
         }
         return new(plan.Clips.Length, plan.AudioSampleCount, priming, false, plan.AudioSampleCount)
             { VideoOffset = trimmed ? 0 : evidence[0].FormatStartSeconds };
@@ -166,11 +190,11 @@ public sealed class ProjectSmartJoin
                 continue;
             }
             if (chunk.Start != 0) drops.Add($"between(n,{offset},{offset + Warmup})");
-            offset += 1 + (chunk.ReadEnd - chunk.ReadStart + Unit - 1) / Unit;
+            offset += 1 + (chunk.ReadEnd - chunk.ReadStart + chunk.LeadingSamples + Unit - 1) / Unit;
             if (chunk.End != TotalSamples) drops.Add($"between(n,{offset - Warmup},{offset - 1})");
         }
         var drop = drops.Count > 0 ? $"noise=drop='{string.Join("+", drops)}'," : "";
-        var stamp = $"(N-{Priming})*1024";
+        var stamp = LeadingSamples == 0 ? $"(N-{Priming})*1024" : $"(N*1024-{SkipSamples})";
         return drop + $"setts=ts={stamp}:duration='min(1024,{TotalSamples}-{stamp})':time_base=1/48000";
     }
 }
@@ -253,7 +277,14 @@ public sealed partial class ProjectMediaJob
             graph.Append($"[{i}:a:0]{trim},asetpts=N[a{i}];");
         }
         for (var i = 0; i < count; i++) graph.Append($"[a{i}]");
-        graph.Append($"concat=n={count}:v=0:a=1,asettb=1/48000,asetpts=N[a]");
+        graph.Append($"concat=n={count}:v=0:a=1,asettb=1/48000,asetpts=N");
+        if (chunk.LeadingSamples != 0)
+        {
+            if (chunk.Start != 0 || chunk.LeadingSamples is < 0 or >= ProjectSmartJoin.Unit || audioToolbox)
+                throw new ArgumentException("Invalid initial AAC padding.", nameof(chunk));
+            graph.Append($",adelay={chunk.LeadingSamples}S:all=1");
+        }
+        graph.Append("[a]");
         var job = new ProjectMediaJob(0, new(1, 1), 0, 0) { InputCount = count, RequiresOutput = true,
             IsLongRunning = true, OutputLimit = checked(chunk.ReadEnd - chunk.ReadStart + 16 * 1024 * 1024) };
         // AudioToolbox can output a final padding packet. Cap the private
@@ -273,7 +304,7 @@ public sealed partial class ProjectMediaJob
     }
 
     private static long ChunkPackets(ProjectSmartJoin.Chunk chunk) =>
-        1 + (chunk.ReadEnd - chunk.ReadStart + ProjectSmartJoin.Unit - 1) / ProjectSmartJoin.Unit;
+        1 + (chunk.ReadEnd - chunk.ReadStart + chunk.LeadingSamples + ProjectSmartJoin.Unit - 1) / ProjectSmartJoin.Unit;
 
     public static bool CanEncodeNativeAac(ProjectRenderPlan plan, ProjectSmartJoin.Chunk chunk) =>
         !chunk.CopyFromMs.HasValue && chunk.Start > 0 && chunk.End - chunk.Start >= 30 * 48000 &&

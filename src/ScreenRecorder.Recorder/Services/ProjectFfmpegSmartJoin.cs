@@ -48,6 +48,9 @@ public sealed partial class ProjectFfmpegExporter
         {
             Log.Information("Smart join candidate: {Clips} clips, {Copied} of {Total} AAC samples on original grid",
                 sources.Count, join.CopiedSamples, plan.AudioSampleCount);
+            if (join.LeadingSamples > 0)
+                Log.Information("AAC alignment: {Leading} extra priming samples, MP4 skip {Skip}",
+                    join.LeadingSamples, join.SkipSamples);
             ReportPhase(progress, RecordingExportPhase.Copying);
             var copyEnd = join.HasTail ? .08 : .45;
             for (var i = 0; i < join.Copies; i++)

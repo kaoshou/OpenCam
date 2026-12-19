@@ -374,6 +374,48 @@ public partial class ProjectConcatExportTests
     }
 
     [Fact]
+    public void SmartJoinUsesOnePrimingOffsetToPreserveTheLargestCompatibleGroup()
+    {
+        int[] durations = [45, 320, 402, 358, 296, 443, 245, 384, 488, 320, 360, 239];
+        var template = ProjectExportStrategyTests.Project(durations.Length);
+        var sources = durations.Select((seconds, i) => template.Sources[0] with
+        {
+            Id = Guid.NewGuid(), RelativePath = $"sources/{i}.mkv",
+            Timing = new(new(1, 1000), 0, seconds * 1000)
+        }).ToArray();
+        var plan = ProjectRenderPlan.Create(template with
+        {
+            Sources = [..sources],
+            Clips = [..template.Clips.Select((clip, i) => clip with
+                { SourceId = sources[i].Id, OutPts = durations[i] * 1000 })]
+        });
+        var input = ProjectExportStrategyTests.Evidence();
+        var evidence = durations.Select(seconds => input with
+        {
+            Video = input.Video with { PacketCount = seconds * 30, EndPts = seconds * 1000 },
+            Audio = input.Audio! with { PacketCount = 1 + (seconds * 48000 + 1023) / 1024, FirstPts = -21,
+                EndPts = seconds * 1000, RegularAac = true, PacketHash = new string('1', 64) },
+            FormatStartSeconds = -.021
+        }).ToArray();
+        foreach (int workers in new[] { 1, 2, 4, 6 })
+        {
+            var join = ProjectSmartJoin.TryPlan(plan, evidence, workers);
+            Assert.NotNull(join);
+            Assert.True(join.CopiedSamples > plan.AudioSampleCount * .80);
+            Assert.Equal(0, join.Chunks[0].Start);
+            Assert.Equal(plan.AudioSampleCount, join.Chunks[^1].End);
+            foreach (var (left, right) in join.Chunks.Zip(join.Chunks.Skip(1)))
+                Assert.Equal(left.End, right.Start);
+            foreach (var chunk in join.Chunks.Where(c => c.CopyFromMs.HasValue))
+            {
+                Assert.Equal(0, (chunk.Start - plan.Clips[chunk.First].StartAudioSample) % 1024);
+                Assert.Equal(0, (chunk.End - chunk.Start) % 1024);
+                Assert.Equal(chunk.First, chunk.Last);
+            }
+        }
+    }
+
+    [Fact]
     public void SmartJoinResumesCopyingOnTheNinthRecordingWithoutRoundingEarlierCuts()
     {
         var project = ProjectExportStrategyTests.Project(12);

@@ -192,6 +192,8 @@ public static class ProjectPacketInspector
         {
             var pts = packet.Pts;
             summary.Origin ??= pts;
+            if (summary.Count == 0) summary.InitialSkipSamples = packet.SkipSamples;
+            else if (packet.SkipSamples != 0) summary.InitialSkipSamples = -1;
             Span<byte> timestamp = stackalloc byte[8];
             System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(timestamp, checked(pts - summary.Origin.Value));
             summary.TimingHash.AppendData(timestamp);
@@ -256,6 +258,7 @@ public static class ProjectPacketInspector
                 fields.GetValueOrDefault("r_frame_rate", ""), OptionalInt("sample_rate"), Layout(),
                 p.Count, p.First, p.End, p.Duration, p.Key, p.Monotonic)
                 { ContinuousVideo = p.Continuous && p.IncreasingPts && fields.GetValueOrDefault("codec_type") == "video",
+                    InitialSkipSamples = p.InitialSkipSamples,
                     RegularAac = p.RegularAac && !p.InferredDuration && n == 1 && d == 1000 &&
                         fields.GetValueOrDefault("codec_name") == "aac" && fields.GetValueOrDefault("profile") == "LC" &&
                         OptionalInt("sample_rate") == 48000 && Layout() == "stereo",
@@ -287,7 +290,7 @@ public static class ProjectPacketInspector
     // A packet can be deferred until its successor supplies the missing
     // duration. Keep only parsed values and an owned hash across buffer reads.
     private readonly record struct Packet(long Pts, long? Dts, bool MatchingDts, bool Key, bool Corrupt,
-        bool ValidPadding, string Hash)
+        bool ValidPadding, string Hash, int SkipSamples)
     {
         public static Packet Parse(ReadOnlySpan<char> line, out int index, out long? duration)
         {
@@ -330,7 +333,16 @@ public static class ProjectPacketInspector
                 ((sideSkip ?? skip) is not { } samples || samples == (start == -21 ? "1024" : "0"));
             long? decode = long.TryParse(dts, NumberStyles.Integer, CultureInfo.InvariantCulture, out var timestamp)
                 ? timestamp : null;
-            return new(start, decode, pts.SequenceEqual(dts), flags.Contains('K'), flags.Contains('C'), padding, hash.ToString());
+            int skipped = 0;
+            if ((sideSkip ?? skip) is { } valueText &&
+                !int.TryParse(valueText, NumberStyles.None, CultureInfo.InvariantCulture, out skipped))
+                skipped = -1;
+            // MP4 may explicitly mark the unused tail of its last short
+            // access unit. Its duration is also checked against the plan.
+            if ((sideDiscard ?? discard) is { } tail && tail != "0" &&
+                (!int.TryParse(tail, NumberStyles.None, CultureInfo.InvariantCulture, out var unused) ||
+                    duration != ProjectSmartJoin.Unit - unused)) skipped = -1;
+            return new(start, decode, pts.SequenceEqual(dts), flags.Contains('K'), flags.Contains('C'), padding, hash.ToString(), skipped);
         }
     }
 
@@ -342,6 +354,7 @@ public static class ProjectPacketInspector
         public readonly IncrementalHash Hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         public readonly IncrementalHash TimingHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         public long? Origin;
+        public int InitialSkipSamples;
         public Packet? Pending;
         public long? ArrivalPts;
         public long LastInterval;

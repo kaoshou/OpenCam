@@ -22,7 +22,7 @@ public static class ProjectRemuxVerifier
         var videoRanges = expected.Select(e => new PacketRange(e.Video.PacketCount)).ToArray();
         var audioRanges = expected.Where(e => e.Audio is not null).Select(e => new PacketRange(e.Audio!.PacketCount)).ToArray();
         var indices = new int[2];
-        long nextAudio = -(join?.Priming ?? 0) * ProjectSmartJoin.Unit;
+        long nextAudio = -(join?.SkipSamples ?? 0);
         double outputTick = 0;
         if (verifyVideo)
         {
@@ -82,6 +82,8 @@ public static class ProjectRemuxVerifier
         if (verifyVideo && (verifiedHashes.Count != expected.Count ||
             expected.Where((e, i) => !string.Equals(e.Video.PacketHash, verifiedHashes[i], StringComparison.OrdinalIgnoreCase)).Any()))
             throw new ProjectRemuxIncompatibleException("Copied video payload differs from source packets.");
+        if (join is { LeadingSamples: > 0 } && actual.Audio?.InitialSkipSamples != join.SkipSamples)
+            throw new ProjectRemuxIncompatibleException("MP4 did not preserve the exact initial AAC trim.");
         if (join is not null && (actual.Audio is not { } joined || joined.TimeBase.Numerator != 1 ||
             joined.TimeBase.Denominator != 48000 || joined.PacketCount != join.Packets || nextAudio != join.TotalSamples))
             throw new ProjectRemuxIncompatibleException("Unexpected smart join audio timeline.");
@@ -105,7 +107,8 @@ public static class ProjectRemuxVerifier
             var audioTolerance = 2 * (audio.TickSeconds + resultAudio.TickSeconds) +
                 1024d / resultAudio.SampleRate;
             var normalized = normalizedAudioSamples is not null;
-            var expectedAudioStart = normalized ? 0 : audio.StartSeconds - video.StartSeconds;
+            var expectedAudioStart = join is { LeadingSamples: > 0 }
+                ? -join.SkipSamples / 48000d : normalized ? 0 : audio.StartSeconds - video.StartSeconds;
             var expectedAudioEnd = normalized ? normalizedAudioSamples!.Value / 48000d :
                 expected.Take(expected.Count - 1).Sum(s => s.Video.EndSeconds - s.Video.StartSeconds) +
                 expected[^1].Audio!.EndSeconds - expected[^1].Video.StartSeconds;

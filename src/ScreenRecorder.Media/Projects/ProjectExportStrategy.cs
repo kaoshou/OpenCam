@@ -11,6 +11,7 @@ public sealed record ProjectStreamEvidence(string Codec, string InitializationHa
 {
     public bool ContinuousVideo { get; init; }
     public bool RegularAac { get; init; }
+    public int InitialSkipSamples { get; init; }
     public string PacketHash { get; init; } = "";
     public string PresentationTimingHash { get; init; } = "";
     public double StartSeconds => (double)FirstPts * TimeBase.Numerator / TimeBase.Denominator;

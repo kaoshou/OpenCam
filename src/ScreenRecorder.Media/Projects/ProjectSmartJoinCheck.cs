@@ -5,13 +5,14 @@ namespace ScreenRecorder.Media.Projects;
 
 public sealed partial class ProjectMediaJob
 {
-    internal static ProjectMediaJob JoinWindow(long start, int length)
+    internal static ProjectMediaJob JoinWindow(long start, int length, bool exactClock = false)
     {
         // Decode with preroll. Round only Matroska's millisecond timestamps back
         // onto the already verified AAC grid, before sample-accurate trimming.
         var job = new ProjectMediaJob(Math.Max(0, start - 48000), new(1, 48000), 0, 0)
             { OutputLimit = length * 8L, ExactLength = length * 8L };
-        var filter = JoinTrim(start, start + length);
+        var filter = exactClock ? $"asettb=1/48000,atrim=start_pts={start}:end_pts={start + length}"
+            : JoinTrim(start, start + length);
         job._exportArguments = ["-xerror", ..job.InputArguments(seek: start > 48000), "-map", "0:a:0",
             "-af", filter, "-ac", "2", "-ar", "48000", "-c:a", "pcm_f32le", "-f", "f32le", "pipe:1"];
         return job;
@@ -31,7 +32,8 @@ public static class ProjectSmartJoinCheck
         {
             ct.ThrowIfCancellationRequested();
             var inputJob = ProjectMediaJob.JoinWindow(checked(plan.Clips[i].Clip.InPts * 48 + start), samples);
-            var outputJob = ProjectMediaJob.JoinWindow(plan.Clips[i].StartAudioSample + start, samples);
+            var outputJob = ProjectMediaJob.JoinWindow(plan.Clips[i].StartAudioSample + start, samples,
+                exactClock: join.LeadingSamples != 0);
             async Task<ProjectMediaResult> Read(IProjectMediaProcess worker, ProjectMediaJob job, FileStream file)
             {
                 try { return await worker.RunAsync(job, [file], null, ct); }
