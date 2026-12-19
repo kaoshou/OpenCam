@@ -1,4 +1,4 @@
-name: OpenCam Windows 12-segment equal-length grid export verification
+name: OpenCam Windows 12-segment variable-length grid export verification
 on:
   push:
     branches: [codex/export-windows-20261219]

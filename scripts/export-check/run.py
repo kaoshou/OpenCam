@@ -45,12 +45,13 @@ def transition(p,pos,left,right):
 import os,platform
 def run(*args):
     sp.run(['ffmpeg','-v','error','-nostdin','-n',*args],check=True)
+durations=[45,320,402,358,296,443,245,384,488,320,360,239]
 files=[Path(f'take{i}.mkv') for i in range(12)]
 def prepare():
     for i,color in enumerate(('red','blue')):
         run('-f','lavfi','-i','testsrc=size=1920x1080:rate=20:duration=4','-vf',f'drawbox=x=0:y=0:w=100:h=100:color={color}:t=fill','-pix_fmt','yuv420p','-c:v','libx264','-preset','veryfast','-bf','0','-g','40',f'{color}.mp4')
     for i,f in enumerate(files):
-        run('-stream_loop','-1','-i',('red','blue')[i%2]+'.mp4','-f','lavfi','-i',f'sine=frequency={440+440*(i%2)+2*(i//2)}:sample_rate=48000','-t','325','-map','0:v','-map','1:a','-c:v','copy','-ac','2','-c:a','aac','-b:a','192k','-live','1','-cluster_time_limit','1000',f)
+        run('-stream_loop','-1','-i',('red','blue')[i%2]+'.mp4','-f','lavfi','-i',f'sine=frequency={440+440*(i%2)+2*(i//2)}:sample_rate=48000','-t',str(durations[i]),'-map','0:v','-map','1:a','-c:v','copy','-ac','2','-c:a','aac','-b:a','192k','-live','1','-cluster_time_limit','1000',f)
         print(f,digest(f),f.stat().st_size,flush=True)
     assert len(set(map(digest,files)))==12
 def export(label,dll):
@@ -64,13 +65,29 @@ def export(label,dll):
 def packets(p):
     a=sp.check_output(['ffprobe','-v','error','-select_streams','a:0','-show_packets','-show_entries','packet=data_hash','-show_data_hash','sha256','-of','compact=p=0',p])
     return re.findall(rb'data_hash=SHA256:([0-9a-f]{64})',a)
-def checkCopies(p):
-    first,ninth=packets(files[0]),packets(files[8])
+def checkCopies(p, log, label):
+    shifted=label in ('run1','run2')
+    pad=640 if shifted else 0
     got=packets(p)
-    assert len(first)==len(ninth)==15236 and len(got)==182814
-    assert got[1:1+15210]==first[1:1+15210]
-    assert got[1+121875+24:1+121875+15210]==ninth[1+24:1+15210]
-    print('30396 copied AAC packets matched (clips 1 and 9)',flush=True)
+    expected=0
+    for i,d in enumerate(durations):
+        start=sum(durations[:i])*48000
+        if (start+pad)%1024:continue
+        src=packets(files[i])
+        left=24 if shifted else 0
+        right=d*48000//1024-24
+        if not shifted:right=right//3*3
+        dest=(start+pad)//1024
+        assert len(src)==1+(d*48000+1023)//1024
+        assert got[1+dest+left:1+dest+right]==src[1+left:1+right],(label,i,dest,len(got))
+        expected+=right-left
+        print('Copy span',label,i+1,right-left,flush=True)
+    assert len(got)==1+(187200000+pad+1023)//1024
+    assert f'Smart join verified: {expected*1024}/187200000' in log
+    print(label,expected,'copied AAC packets matched, initial trim',1024+pad,flush=True)
+    header=sp.check_output(['ffprobe','-v','error','-select_streams','a:0','-show_packets','-read_intervals','%+#1','-show_entries','packet=pts:packet_side_data=skip_samples','-of','json',p])
+    first=json.loads(header)['packets'][0]
+    assert first['pts']==-1024-pad and first['side_data_list'][0]['skip_samples']==1024+pad,first
 
 def verify(label):
     log=Path(label+'.log').read_text(encoding='utf8')
@@ -86,11 +103,10 @@ def verify(label):
     print(label,'hash match',len(expected),info,flush=True)
     assert len(info)==2 and all(float(s['start_time'])==0 and abs(float(s['duration'])-3900)<0.0001 for s in info)
     for i in range(1,12):
-        transition(p,i*325,(440 if i%2 else 880)+2*((i-1)//2),(880 if i%2 else 440)+2*(i//2))
+        transition(p,sum(durations[:i]),(440 if i%2 else 880)+2*((i-1)//2),(880 if i%2 else 440)+2*(i//2))
     sp.run(['ffmpeg','-nostdin','-v','error','-xerror','-i',p,'-map','0:v','-map','0:a','-f','null','-'],check=True)
     print(label,'DECODE PASS',flush=True)
-    checkCopies(p)
-    assert 'Smart join verified: 31125504/187200000' in log
+    checkCopies(p, log, label)
     assert 'on 4 workers' in log
 def pulse_fixture(path,duration,i):
     left = f"0.04*sin(2*PI*{487+i*20}*t)+0.72*max(0\\,1-abs(mod(n\\,48000)-{6000+i*240})/24)"
@@ -164,4 +180,4 @@ if __name__=='__main__':
         assert proc.wait()==0
         matched.append(fingerprint.hexdigest())
         print(label,'AAC timing and payload fingerprint',matched[-1],flush=True)
-    assert len(set(matched))==1
+    assert matched[0]==matched[3] and matched[1]==matched[2]
