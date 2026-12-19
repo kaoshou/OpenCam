@@ -179,15 +179,8 @@ public partial class ProjectConcatExportTests
                     }
                     if (fault is 20 or 22 or 23 or 24 or 25)
                     {
-                        async Task<string[]> AudioHashes(string file)
-                        {
-                            var data = await RecordingContentExportIntegrationTests.Run(ffmpeg,
-                                ["-i", file, "-map", "0:a:0", "-c:a", "copy", "-f", "framehash", "-hash", "sha256", "pipe:1"]);
-                            return System.Text.Encoding.UTF8.GetString(data).Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                                .Where(line => !line.StartsWith('#')).Select(line => line.Split(',')[^1].Trim()).ToArray();
-                        }
-                        var original = await AudioHashes(path);
-                        var saved = await AudioHashes(result.FinalPath!);
+                        var original = await PacketHashes(path, "0:a:0");
+                        var saved = await PacketHashes(result.FinalPath!, "0:a:0");
                         Assert.Equal(original[..120], saved[..120]);
                         if (fault is 24 or 25)
                         {

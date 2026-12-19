@@ -264,12 +264,46 @@ public partial class ProjectConcatExportTests
         finally { foreach (var input in inputs) await input.DisposeAsync(); root.Delete(true); }
     }
 
-    private static async Task<string[]> VideoPacketHashes(string path)
+    [Fact]
+    public void PacketHashesComparePayloadEvenWhenSideDataIsPresent()
+    {
+        var a = new string('a', 64);
+        var b = new string('b', 64);
+        var side = new string('c', 64);
+        var rows = $"#stream#, dts, pts, duration, size, hash\r\n" +
+            $"0, -1024, -1024, 1024, 437, {a}, S=1, 10, {side}\r\n" +
+            $"0, 0, 0, 1024, 300, {b}, S=1, 10, {side}\n" +
+            $"0, 1024, 1024, 1024, 437, {a}\n";
+        Assert.Equal(new[] { a, b, a }, ParsePacketHashes(rows));
+        Assert.Throws<InvalidDataException>(() => ParsePacketHashes($"0, 0, 0, 1024, 100, , S=1, 10, {side}"));
+        Assert.Throws<InvalidDataException>(() => ParsePacketHashes("0, 0, 0, 1024, 100"));
+        Assert.Throws<InvalidDataException>(() => ParsePacketHashes("# no packets"));
+    }
+
+    private static Task<string[]> VideoPacketHashes(string path) => PacketHashes(path, "0:v:0");
+
+    private static async Task<string[]> PacketHashes(string path, string stream)
     {
         var bytes = await RecordingContentExportIntegrationTests.Run(FFmpegDiscovery.FindFFmpegExecutable()!,
-            ["-i", path, "-map", "0:v:0", "-c:v", "copy", "-f", "framehash", "-hash", "sha256", "pipe:1"]);
-        return System.Text.Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(line => !line.StartsWith('#')).Select(line => line.Split(',')[^1].Trim()).ToArray();
+            ["-i", path, "-map", stream, "-c", "copy", "-f", "framehash", "-hash", "sha256", "pipe:1"]);
+        return ParsePacketHashes(System.Text.Encoding.UTF8.GetString(bytes));
+    }
+
+    private static string[] ParsePacketHashes(string output)
+    {
+        var hashes = new List<string>();
+        foreach (var row in output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (row.StartsWith('#')) continue;
+            // framehash: stream, dts, pts, duration, size, payload SHA-256.
+            // FFmpeg 7 can append side-data hashes (e.g. MP4 Skip Samples).
+            var fields = row.Split(',', 7, StringSplitOptions.TrimEntries);
+            if (fields.Length < 6 || fields[5].Length != 64 || !fields[5].All(char.IsAsciiHexDigit))
+                throw new InvalidDataException($"Missing or invalid packet SHA-256 in framehash row: {row}");
+            hashes.Add(fields[5]);
+        }
+        if (hashes.Count == 0) throw new InvalidDataException("No packet hashes found.");
+        return hashes.ToArray();
     }
 
     private static async Task<(double Pts, double Dts)[]> VideoTiming(string path)

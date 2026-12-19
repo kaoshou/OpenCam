@@ -30,6 +30,7 @@ public sealed record ProjectRequest
     public string? SubtitleLanguage { get; init; }
     public long TimelineTicks { get; init; }
     public Guid? PlaybackGeneration { get; init; }
+    public bool Scrubbing { get; init; }
     public ProjectPreviewQuality PreviewQuality { get; init; } = ProjectPreviewQuality.P720;
     public bool PreviewMuted { get; init; }
     public long? PreviewEndTicks { get; init; }

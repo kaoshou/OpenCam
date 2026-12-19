@@ -122,8 +122,10 @@ public sealed partial class ProjectMediaJob
 
     internal string[] FileDescriptorArguments()
     {
+        // A short video encode may finish in half a second. Request real
+        // frame counts more often without increasing AAC worker traffic.
         if (_exportArguments is not null) return _progress is null?_exportArguments:
-            ["-progress","pipe:2","-stats_period","0.25","-nostats",.._exportArguments];
+            ["-progress","pipe:2","-stats_period",_progressFrames > 0 ? "0.1" : "0.25","-nostats",.._exportArguments];
         if (IsAudio)
         {
             var start = ((decimal)SourcePts * TimeBase.Numerator / TimeBase.Denominator).ToString(CultureInfo.InvariantCulture);

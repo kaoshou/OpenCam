@@ -6,13 +6,17 @@ using ScreenRecorder.Media.Projects;
 using ScreenRecorder.Infrastructure.Projects;
 using System.Text.Json;
 using Serilog;
+using ScreenRecorder.Infrastructure.Recovery;
 
 namespace ScreenRecorder.Recorder.Services;
 
 /// <summary>One still decoder, bounded memory, latest-position wins. Caller serializes queries with capture start.</summary>
 public sealed class ProjectFrameService(ProjectRecordingCoordinator coordinator, IProjectMediaProcess process) : IAsyncDisposable
 {
-    private (Guid Project, long Revision, long Ticks, Guid Thumbnail, ProjectPreviewQuality Quality) _key;
+    private (Guid Project, long Revision, long Ticks, Guid Thumbnail, ProjectPreviewQuality Quality, bool Scrubbing) _key;
+    private readonly ProjectScrubFrames _scrub = new();
+    private readonly Dictionary<Guid, PreviewSourceStamp> _verified = new();
+    private PreviewSourceStamp? _submittedStamp;
     private Task<ProjectFrameReply>? _running;
     private CancellationTokenSource? _cancel;
     private bool _superseded;
@@ -20,7 +24,7 @@ public sealed class ProjectFrameService(ProjectRecordingCoordinator coordinator,
     private Guid _cacheProject;
 
     public async Task<ProjectFrameReply> QueryAsync(Guid projectId, long revision, long ticks, Guid thumbnailClipId = default,
-        ProjectPreviewQuality quality = ProjectPreviewQuality.P720)
+        ProjectPreviewQuality quality = ProjectPreviewQuality.P720, bool scrubbing = false)
     {
         if (coordinator.Current?.ProjectId != projectId || coordinator.Current.Revision != revision ||
             coordinator.Mode is not (ProjectMode.Ready or ProjectMode.Paused))
@@ -34,7 +38,8 @@ public sealed class ProjectFrameService(ProjectRecordingCoordinator coordinator,
             PointerSettings = snapshot.PointerSettings with { Style = ProjectPointerStyle.Hidden }
         }, ticks, thumbnailClipId).Plan : plan;
         var position = new ProjectPosition(ProjectClipProjection.LogicalId(snapshot, part.Clip.Id), part.Source.Id, part.Clip.InPts);
-        var key = (projectId, revision, ticks, thumbnailClipId, quality);
+        var drag = scrubbing && thumbnailClipId == Guid.Empty && quality == ProjectPreviewQuality.P360 && !pointerRequired;
+        var key = (projectId, revision, ticks, thumbnailClipId, quality, drag);
         var size = ProjectPreviewFormat.Resolve(snapshot.Canvas, quality);
         var width = thumbnailClipId == Guid.Empty ? size.Width : ProjectFrameReply.Width;
         var height = thumbnailClipId == Guid.Empty ? size.Height : ProjectFrameReply.Height;
@@ -43,15 +48,35 @@ public sealed class ProjectFrameService(ProjectRecordingCoordinator coordinator,
             { PixelWidth = width, PixelHeight = height, PointerUnavailable = unavailable };
         ProjectFrameReply Unavailable() => new(revision, ticks, position.ClipId, null,
             "Preview could not be decoded. Original media is unchanged.");
+        if (_running is { IsCompleted: false })
+        {
+            if (_key != key) { _superseded = true; _cancel!.Cancel(); }
+            return new(revision, ticks, position.ClipId, null);
+        }
+        if (_key.Project != projectId || _key.Revision != revision)
+        {
+            _verified.Clear();
+            _scrub.Clear();
+        }
+        // Open through the project policy even for a RAM hit. A pathname and mtime
+        // alone cannot distinguish a file replaced while editing.
+        ProjectMediaLease lease;
+        try { lease = await coordinator.OpenMediaSourceAsync(projectId, revision, part.Clip.Id, default); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            _verified.Remove(part.Source.Id);
+            _scrub.Clear();
+            _superseded = true;
+            return Unavailable();
+        }
+        var stamp = PreviewSourceStamp.Read(lease.Stream);
+        var verifiedSource = stamp.HasValue && _verified.TryGetValue(part.Source.Id, out var previous) && previous == stamp;
+        if (!verifiedSource && _verified.Remove(part.Source.Id)) _scrub.Clear();
         if (_running is not null)
         {
-            if (!_running.IsCompleted)
+            if (_key == key && !_superseded && _submittedStamp == stamp)
             {
-                if (_key != key) { _superseded = true; _cancel!.Cancel(); }
-                return new(revision, ticks, position.ClipId, null);
-            }
-            if (_key == key && !_superseded)
-            {
+                using var validationLease = lease;
                 // A completed task is also a cache hit. Never let retained RGBA
                 // conceal a pointer sidecar that changed after the previous query.
                 var unavailable = false;
@@ -66,14 +91,28 @@ public sealed class ProjectFrameService(ProjectRecordingCoordinator coordinator,
                     catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) { unavailable = true; }
                 }
                 var result = await _running;
-                if (result.PointerUnavailable == unavailable) return result;
+                if (result.PointerUnavailable == unavailable || result.Error != null)
+                {
+                    // With no stable stamp only deliver this result once.
+                    if (!stamp.HasValue) _superseded = true;
+                    return result;
+                }
+                _superseded = true;
+                return new(revision, ticks, position.ClipId, null);
             }
             await _running;
             _cancel!.Dispose();
+            _cancel = null;
+            _running = null;
         }
-        var lease = await coordinator.OpenMediaSourceAsync(projectId, revision, part.Clip.Id, default);
+        if (drag && verifiedSource && _scrub.Find(stamp!.Value, part.Clip.Id, frame) is { } hit)
+        {
+            lease.Dispose();
+            return Pixels(hit);
+        }
+        _submittedStamp = stamp;
         if (_cacheProject != projectId) { _cache?.Dispose(); _cache = null; _cacheProject = projectId; }
-        try { _cache ??= await coordinator.OpenFrameCacheAsync(projectId, default); }
+        try { if (!drag || stamp is null) _cache ??= await coordinator.OpenFrameCacheAsync(projectId, default); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { Log.Debug(ex, "Frame cache unavailable; decoding without cache"); }
         _key = key;
@@ -87,10 +126,20 @@ public sealed class ProjectFrameService(ProjectRecordingCoordinator coordinator,
                 try
                 {
                     if (lease.Stream.Length != lease.Source.FileSize ||
-                        !string.Equals(Convert.ToHexString(await SHA256.HashDataAsync(lease.Stream, token)),
-                            lease.Source.Sha256, StringComparison.OrdinalIgnoreCase))
+                        (!verifiedSource && !string.Equals(Convert.ToHexString(await SHA256.HashDataAsync(lease.Stream, token)),
+                            lease.Source.Sha256, StringComparison.OrdinalIgnoreCase)))
                         throw new InvalidDataException("Original source fingerprint changed.");
                     lease.Stream.Position = 0;
+                    if (stamp is { } identity)
+                    {
+                        if (PreviewSourceStamp.Read(lease.Stream) != identity)
+                            throw new InvalidDataException("Source changed during verification.");
+                        if (_verified.Count >= 8 && !verifiedSource) _verified.Clear();
+                        _verified[part.Source.Id] = identity;
+                        if (drag)
+                            return Pixels(await _scrub.DecodeAsync(process, lease.Stream, identity,
+                                selection, width, height, token));
+                    }
                     // Full ownership/fingerprint/seal verification precedes both
                     // decoding and disk cache lookup, including corrupt late records.
                     PointerTrackCursor? cursor = null;
@@ -157,6 +206,9 @@ public sealed class ProjectFrameService(ProjectRecordingCoordinator coordinator,
         _cancel = null;
         _running = null;
         _cache?.Dispose(); _cache = null;
+        _verified.Clear();
+        _scrub.Clear();
+        _submittedStamp = null;
     }
     public async ValueTask DisposeAsync() => await SuspendAsync();
 }

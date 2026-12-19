@@ -129,7 +129,7 @@ public sealed class ProjectIpcDispatcher(ProjectRecordingCoordinator coordinator
             }
             if (_operations.Count >= 20000) throw new InvalidOperationException("Save and restart OpenCam before issuing more project commands.");
             if (waveforms is not null && message.MessageType is
-                "ImportProjectVideo" or "StartProjectRecording" or "StartProjectInsertion" or "StartNewRecordingContent" or "CloseProject" or "ExportRecordingContent" or "RetryRecordingContentExport" or "FinishRecordingContent")
+                "ImportProjectVideo" or "StartProjectRecording" or "StartProjectInsertion" or "StartNewRecordingContent" or "CloseProject" or "OpenProject" or "CreateProject" or "ExportRecordingContent" or "RetryRecordingContentExport" or "FinishRecordingContent")
                 await waveforms.SuspendAsync();
             if (frames is not null && message.MessageType is
                 "ImportProjectVideo" or "StartProjectRecording" or "StartProjectInsertion" or "StartNewRecordingContent" or "CloseProject" or "OpenProject" or "CreateProject" or "ExportRecordingContent" or "RetryRecordingContentExport" or "FinishRecordingContent")
@@ -210,7 +210,7 @@ public sealed class ProjectIpcDispatcher(ProjectRecordingCoordinator coordinator
                 return new(true, null, Snapshot()) { Playback = current.State, Frame = current.Frame };
             }
             return new(true, null, Snapshot()) { Frame = await frames.QueryAsync(request.ProjectId.Value,
-                request.ExpectedRevision, request.TimelineTicks, request.ClipId, request.PreviewQuality) };
+                request.ExpectedRevision, request.TimelineTicks, request.ClipId, request.PreviewQuality, request.Scrubbing) };
         }
         catch (Exception ex) { return new(false, ex.Message, Snapshot()); }
         finally { _gate.Release(); }

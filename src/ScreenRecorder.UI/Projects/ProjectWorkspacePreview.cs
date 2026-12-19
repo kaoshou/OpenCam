@@ -19,6 +19,11 @@ public sealed partial class ProjectWorkspaceViewModel
     private Task<bool>? _scrubStop;
     private long _scrubPlaybackIntent;
     private ProjectPreviewQuality? _frameQuality;
+    private long _lastPreviewRequest;
+    internal bool CanLoadDerivedMedia => !_scrubbing && !IsPlayingPreview && _pollingPreview == 0 &&
+        (_failedPreviewTicks == PlayheadTicks || (!_previewNeedsRefresh && PreviewFrame?.TimelineTicks == PlayheadTicks)) &&
+        Environment.TickCount64 - _lastPreviewRequest >= 250;
+    internal bool IncludeOffscreenMedia => Environment.TickCount64 - _lastPreviewRequest >= 3000;
     public bool IsScrubbingPreview => _scrubbing;
 
     public void BeginPreviewScrub()
@@ -85,6 +90,7 @@ public sealed partial class ProjectWorkspaceViewModel
              _frameQuality == (_scrubbing ? ProjectPreviewQuality.P360 : PreviewQuality)) || _failedPreviewTicks == PlayheadTicks ||
             Interlocked.CompareExchange(ref _pollingPreview, 1, 0) != 0) return;
         var state = State;
+        _lastPreviewRequest = Environment.TickCount64;
         var ticks = _scrubDecodeTicks ?? PlayheadTicks;
         _scrubDecodeTicks = null;
         var qualityRequest = _qualityRequest;
@@ -96,7 +102,7 @@ public sealed partial class ProjectWorkspaceViewModel
             // Timeline end has no frame. Do not display a source frame outside the retained interval.
             if (ticks >= DurationTicks) { _failedPreviewTicks = ticks; return; }
             var reply = await client.SendAsync("GetProjectFrame", new() { ProjectId = state.ProjectId,
-                ExpectedRevision = state.Revision, TimelineTicks = ticks, PreviewQuality = quality });
+                ExpectedRevision = state.Revision, TimelineTicks = ticks, PreviewQuality = quality, Scrubbing = _scrubbing });
             if (!CanEdit || State.ProjectId != state.ProjectId || State.Revision != state.Revision ||
                 State.ServerInstanceId != state.ServerInstanceId || (PlayheadTicks != ticks && !_scrubbing) ||
                 qualityRequest != _qualityRequest || epoch != _previewEpoch || intent != _playbackIntent || IsPlayingPreview) return;

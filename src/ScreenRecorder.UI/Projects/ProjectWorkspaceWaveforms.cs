@@ -25,7 +25,7 @@ public sealed partial class ProjectWorkspaceViewModel
         OnPropertyChanged(nameof(Waveforms));
     }
 
-    public async Task PollWaveformAsync()
+    public async Task PollWaveformAsync(bool includeOffscreen = true)
     {
         if (IsPlayingPreview || IsScrubbingPreview || !CanEdit || State.ProjectId is null ||
             Interlocked.CompareExchange(ref _pollingWaveform, 1, 0) != 0) return;
@@ -38,7 +38,7 @@ public sealed partial class ProjectWorkspaceViewModel
                 Clips.FirstOrDefault(c => visible.Contains(c.Id) && Missing(c));
             // Once full, only bring requested/visible clips in. Do not continuously
             // decode offscreen entries merely to evict them again on the next tick.
-            clip ??= _waveforms.Count < 256 ? Clips.FirstOrDefault(Missing) : null;
+            clip ??= includeOffscreen && _waveforms.Count < 256 ? Clips.FirstOrDefault(Missing) : null;
             if (clip is null) return;
             var reply = await client.SendAsync("GetProjectWaveform", new() {
                 ProjectId = snapshot.ProjectId, ExpectedRevision = snapshot.Revision, ClipId = clip.Id });
