@@ -216,7 +216,7 @@ public sealed partial class ProjectFfmpegExporter
                 outputs.Add(create(names[i]));
                 var job = chunk.CopyFromMs is long startMs
                     ? ProjectMediaJob.CopyAacPart((chunk.End - chunk.Start) / ProjectSmartJoin.Unit, inputs[0].Length, startMs)
-                    : ProjectMediaJob.EncodeAacChunk(plan, chunk);
+                    : ProjectMediaJob.EncodeAacChunk(plan, chunk, optimizeLongRanges: OperatingSystem.IsWindows());
                 var native = process is IProjectMediaWorkerFactory { CanTryAudioToolbox: true }
                     && ProjectMediaJob.CanEncodeNativeAac(plan, chunk)
                     ? ProjectMediaJob.EncodeAacChunk(plan, chunk, audioToolbox: true) : null;

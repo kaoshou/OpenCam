@@ -225,7 +225,7 @@ public sealed partial class ProjectMediaJob
     // when a frequency change falls inside an AAC unit. Use the fast search
     // at the same bitrate and keep the independent decoded waveform checks.
     public static ProjectMediaJob EncodeAacChunk(ProjectRenderPlan plan, ProjectSmartJoin.Chunk chunk,
-        bool audioToolbox = false)
+        bool audioToolbox = false, bool optimizeLongRanges = false)
     {
         // Match the software encoder's packet grid by consuming 1088 fewer
         // *discarded* warm-up samples. Never shorten retained audio.
@@ -261,6 +261,11 @@ public sealed partial class ProjectMediaJob
         string[] encoder = audioToolbox
             ? ["-c:a", "aac_at", "-bsf:a", $"noise=drop='gte(n,{ChunkPackets(chunk)})'"]
             : ["-c:a", "aac", "-aac_coder", "fast", "-aac_ms", "0"];
+        // Skip the encoder's temporal noise shaping search on long Windows
+        // software jobs. Keep the 256k rate, stereo, priming and overlap.
+        // Small ranges at edits and the native encoder keep their defaults.
+        if (optimizeLongRanges && !audioToolbox && chunk.End - chunk.Start >= 30L * 48000)
+            encoder = [..encoder, "-aac_tns", "0"];
         job._exportArguments = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-xerror", "-copyts",
             ..inputs, "-filter_complex", graph.ToString(), "-map", "[a]", ..encoder,
             "-b:a", "256k", "-movie_timescale", "48000", "-f", "mp4", "-fd", "1", "fd:"];

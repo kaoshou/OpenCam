@@ -59,6 +59,19 @@ def export(label,dll):
         p=sp.run(['dotnet',dll,*files],stdout=out,stderr=sp.STDOUT)
     print(label,log.read_text(encoding='utf8',errors='replace')[-3000:],flush=True)
     p.check_returncode()
+
+@lru_cache(maxsize=2)
+def packets(p):
+    a=sp.check_output(['ffprobe','-v','error','-select_streams','a:0','-show_packets','-show_entries','packet=data_hash','-show_data_hash','sha256','-of','compact=p=0',p])
+    return re.findall(rb'data_hash=SHA256:([0-9a-f]{64})',a)
+def checkCopies(p):
+    first,ninth=packets(files[0]),packets(files[8])
+    got=packets(p)
+    assert len(first)==len(ninth)==15236 and len(got)==182814
+    assert got[1:1+15210]==first[1:1+15210]
+    assert got[1+121875+24:1+121875+15210]==ninth[1+24:1+15210]
+    print('30396 copied AAC packets matched (clips 1 and 9)',flush=True)
+
 def verify(label):
     log=Path(label+'.log').read_text(encoding='utf8')
     p=Path(re.search('RESULT=(.*)',log)[1])
@@ -76,8 +89,13 @@ def verify(label):
         transition(p,i*325,(440 if i%2 else 880)+2*((i-1)//2),(880 if i%2 else 440)+2*(i//2))
     sp.run(['ffmpeg','-nostdin','-v','error','-xerror','-i',p,'-map','0:v','-map','0:a','-f','null','-'],check=True)
     print(label,'DECODE PASS',flush=True)
+    checkCopies(p)
+    assert 'Smart join verified: 31125504/187200000' in log
+    assert 'on 4 workers' in log
 if __name__=='__main__':
     print(platform.platform(),os.cpu_count(),flush=True)
     prepare()
-    for i,tool in enumerate(sys.argv[1:]):export('run'+str(i),tool)
+    for i,tool in enumerate(sys.argv[1:]):
+        print('Run',i,tool,flush=True)
+        export('run'+str(i),tool)
     for i in range(1,len(sys.argv)):verify('run'+str(i-1))

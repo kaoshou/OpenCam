@@ -344,6 +344,38 @@ public partial class ProjectConcatExportTests
         }
     }
 
+    [Theory]
+    [InlineData(true, false, 30, true)]
+    [InlineData(true, false, 29, false)]
+    [InlineData(false, false, 30, false)]
+    [InlineData(true, true, 30, false)]
+    public void SmartJoinTnsOnlyChangesOnLongSoftwareRanges(bool optimize, bool native, int seconds, bool changed)
+    {
+        var project = ProjectExportStrategyTests.Project();
+        project = project with
+        {
+            Sources = [project.Sources[0] with { Timing = new(new(1, 1000), 0, 60000) }],
+            Clips = [project.Clips[0] with { OutPts = 60000 }]
+        };
+        var plan = ProjectRenderPlan.Create(project);
+        const int start = ProjectSmartJoin.Overlap;
+        int end = start + seconds * 48000;
+        var chunk = new ProjectSmartJoin.Chunk(start, end, 0, end + start, 0, 0);
+        var current = ProjectMediaJob.EncodeAacChunk(plan, chunk, native, optimize).FileDescriptorArguments();
+        var original = ProjectMediaJob.EncodeAacChunk(plan, chunk, native).FileDescriptorArguments();
+        Assert.Contains("256k", current);
+        Assert.Contains("-xerror", current);
+        if (changed)
+        {
+            var index = Array.IndexOf(current, "-aac_tns");
+            Assert.True(index >= 0);
+            Assert.Equal("0", current[index + 1]);
+            current = [..current[..index], ..current[(index + 2)..]];
+        }
+        Assert.DoesNotContain("-aac_tns", current);
+        Assert.Equal(original, current);
+    }
+
     [Fact]
     public void SmartJoinResumesCopyingOnTheNinthRecordingWithoutRoundingEarlierCuts()
     {
