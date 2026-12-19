@@ -12,6 +12,13 @@ public interface IProjectMediaProcess
         FileStream? boundOutput, CancellationToken ct);
 }
 
+// Each parallel job owns a separate gate, child process and set of file handles.
+public interface IProjectMediaWorkerFactory
+{
+    bool CanTryAudioToolbox => false;
+    IProjectMediaProcess CreateWorker();
+}
+
 public interface IProjectStreamingMediaProcess
 {
     Task RunStreamingAsync(ProjectMediaJob job, FileStream boundInput,
@@ -89,10 +96,10 @@ public sealed partial class ProjectMediaJob
             throw new ArgumentOutOfRangeException(nameof(pts));
     }
 
-    private string[] InputArguments() => [
+    private string[] InputArguments(bool seek = true) => [
         "-nostdin", "-hide_banner", "-loglevel", "error", "-copyts",
         "-protocol_whitelist", "fd,pipe",
-        ..(SourcePts >= 0 ? new[] { "-noaccurate_seek", "-seek_timestamp", "1", "-ss",
+        ..(seek && SourcePts >= 0 ? new[] { "-noaccurate_seek", "-seek_timestamp", "1", "-ss",
             ((decimal)SourcePts * TimeBase.Numerator / TimeBase.Denominator).ToString(CultureInfo.InvariantCulture) }
             : Array.Empty<string>()),
         "-i", "fd:"

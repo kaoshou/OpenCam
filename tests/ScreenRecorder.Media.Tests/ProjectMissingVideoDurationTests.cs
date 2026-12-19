@@ -91,11 +91,13 @@ public sealed class ProjectMissingVideoDurationTests
             await owner.SaveAsync(project, 0);
             var phases = new Phases();
             IProjectMediaProcess process = OperatingSystem.IsWindows() ? new WindowsProjectMediaProcess(ffmpeg) : new MacProjectMediaProcess(ffmpeg);
-            var missing = new MissingVideoDurationProcess(process, count);
+            // The third clip reuses the first file's cached inspection. Strip
+            // source durations once per unique file, never from the final MP4.
+            var missing = new MissingVideoDurationProcess(process, sources.Count);
             var result = await new ProjectFfmpegExporter(missing).ExportAsync(owner, project,
                 Directory.CreateDirectory(Path.Combine(root.FullName, "out")).FullName, Guid.NewGuid(), phases, default);
             Assert.True(result.Success, result.Error);
-            Assert.True(missing.RemovedDurations >= count * 30);
+            Assert.Equal(sources.Count * 30, missing.RemovedDurations);
             Assert.DoesNotContain(RecordingExportPhase.Rendering, phases.Values);
             Assert.Contains(count > 1 && audio ? RecordingExportPhase.ConvertingAudio : RecordingExportPhase.Copying, phases.Values);
             Assert.Equal(Enumerable.Range(0, count).SelectMany(i => payloads[i % payloads.Count]).ToArray(), await Encoded(result.FinalPath!));

@@ -318,6 +318,7 @@ public partial class LocalizationService
         ["ProjectExportRunning"] = "出力中",
         ["ProjectExportPhaseInspecting"] = "素材を確認中",
         ["ProjectExportPhaseCopying"] = "MP4 に再パッケージ中（映像の再エンコードなし）",
+        ["ProjectExportRemaining"] = "残り約 {0}",
         ["ProjectExportPhaseConvertingAudio"] = "音声を処理中（映像の再エンコードなし）",
         ["ProjectExportPhaseRendering"] = "映像を再エンコード中",
         ["ProjectExportPhasePackaging"] = "MP4 を作成中",

@@ -35,6 +35,42 @@ public sealed class ProjectRenderPlan
         AudioSampleCount = samples;
     }
 
+    // An editorial split keeps its chapters and subtitles. Collapse only the
+    // export recipe, never the saved project, preview or edited sound.
+    public ProjectRenderPlan CompactForCopy()
+    {
+        if (Clips.Length < 2) return this;
+        var compact = ImmutableArray.CreateBuilder<ProjectRenderClip>();
+        static bool Plain(ProjectClip c) => c is { Volume: 1, Muted: false, FadeInTicks: 0,
+            FadeOutTicks: 0, Crop: 0, Scale: 1, PositionX: 0, PositionY: 0 };
+        foreach (var item in Clips)
+        {
+            var previous = compact.Count > 0 ? compact[^1] : null;
+            if (previous is not null && previous.Source.Id == item.Source.Id && previous.Clip.OutPts == item.Clip.InPts &&
+                Plain(previous.Clip) && Plain(item.Clip))
+                compact[^1] = previous with
+                {
+                    Clip = previous.Clip with { OutPts = item.Clip.OutPts },
+                    ExactEnd = item.ExactEnd, EndTicks = item.EndTicks,
+                    EndFrame = item.EndFrame, EndAudioSample = item.EndAudioSample
+                };
+            else compact.Add(item);
+        }
+        return compact.Count == Clips.Length ? this : new(this, compact.ToImmutable());
+    }
+
+    private ProjectRenderPlan(ProjectRenderPlan plan, ImmutableArray<ProjectRenderClip> clips)
+    {
+        ProjectId = plan.ProjectId;
+        Revision = plan.Revision;
+        Canvas = plan.Canvas;
+        PointerSettings = plan.PointerSettings;
+        Clips = clips;
+        DurationTicks = plan.DurationTicks;
+        FrameCount = plan.FrameCount;
+        AudioSampleCount = plan.AudioSampleCount;
+    }
+
     public static ProjectRenderPlan Create(RecordingProject project)
     {
         ProjectValidation.Validate(project);

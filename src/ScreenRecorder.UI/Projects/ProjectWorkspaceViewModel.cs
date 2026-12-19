@@ -25,12 +25,19 @@ public sealed partial class ProjectWorkspaceViewModel(IProjectClient client) : O
     public ObservableCollection<ProjectClip> Clips { get; } = [];
     public bool IsExporting => State.Export?.State == RecordingExportState.Running;
     public bool CanExport => CanEdit && State.ClipCount > 0;
+    private readonly ExportTimeEstimate _estimate = new();
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    private TimeSpan? _remaining;
+    private string RemainingText => _remaining is { } time
+        ? " · " + Strings.GetFormatted("ProjectExportRemaining",
+            (time.TotalHours >= 1 ? $"{(int)time.TotalHours}:" : "") + time.ToString(@"mm\:ss"))
+        : "";
     public double ExportProgress => (State.Export?.Progress ?? 0) * 100;
     public bool HasEditorError => !string.IsNullOrEmpty(Error);
     public string ExportStatusText => State.Export is not { } export ? "" : export.State switch
     {
         RecordingExportState.Running => Strings["ProjectExportRunning"] + " · " +
-            Strings["ProjectExportPhase" + export.Phase] + $" {ExportProgress:0.#}%",
+            Strings["ProjectExportPhase" + export.Phase] + $" {ExportProgress:0.#}%" + RemainingText,
         RecordingExportState.Succeeded => Strings["ProjectExportSucceeded"] + " " + export.FinalPath,
         RecordingExportState.Canceled => Strings["ProjectExportCanceled"],
         _ => Strings["ProjectExportFailed"] + " " + export.Error
@@ -102,6 +109,7 @@ public sealed partial class ProjectWorkspaceViewModel(IProjectClient client) : O
         if(reply.State.Export is { } export && _seenExportId!=export.ExportId)
         { _seenExportId=export.ExportId; _exportOwner=(reply.State.ProjectId,reply.State.ServerInstanceId); }
         if(reply.State.ProjectId!=State.ProjectId) _projectSaveFailed=false;
+        _remaining = _estimate.Update(reply.State.Export, _clock.Elapsed);
         State = reply.State;
         NotifySubtitles();
         StatusUnconfirmed = false;

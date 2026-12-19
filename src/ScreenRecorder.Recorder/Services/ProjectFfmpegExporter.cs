@@ -46,7 +46,7 @@ public sealed partial class ProjectFfmpegExporter(IProjectMediaProcess process, 
         {
             ReportPhase(progress, RecordingExportPhase.Inspecting);
             var fast = profile.IsOriginal && !hasPointer
-                ? await TryFastExportAsync(owner, snapshot, plan, directory, temporary, exportId, Create, owned, progress, ct)
+                ? await TryFastExportAsync(owner, snapshot, plan.CompactForCopy(), directory, temporary, exportId, Create, owned, progress, ct)
                 : null;
             if (fast is not null) return fast;
             // A failed fast-path verification may already have reported 90%.

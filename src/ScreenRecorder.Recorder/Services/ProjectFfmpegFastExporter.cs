@@ -15,10 +15,13 @@ public sealed partial class ProjectFfmpegExporter
         ProjectRenderPlan plan, BoundDirectory directory, string temporary, Guid exportId, Func<string, FileStream> create,
         HashSet<string> owned, IProgress<double> progress, CancellationToken ct)
     {
-        if (process is not IProjectStreamingMediaProcess streaming || plan.Clips.Length > 128 ||
-            !ProjectExportPlanner.HasOnlyWholeClips(plan)) return null;
+        if (process is not IProjectStreamingMediaProcess streaming || plan.Clips.Length > 128) return null;
+        var trimmed = !ProjectExportPlanner.HasOnlyWholeClips(plan);
+        if (trimmed && (plan.Clips.Length > ProjectSmartJoin.ClipLimit ||
+            plan.Clips.Any(p => p.Clip is not { Scale: 1, Crop: 0, PositionX: 0, PositionY: 0,
+                Volume: 1, Muted: false, FadeInTicks: 0, FadeOutTicks: 0 } ||
+                p.Source.Timing.TimeBase != new ProjectRational(1, 1000)))) return null;
         var sources = new List<FileStream>();
-        var evidence = new List<ProjectSourceEvidence>();
         var watch = Stopwatch.StartNew();
         try
         {
@@ -29,21 +32,62 @@ public sealed partial class ProjectFfmpegExporter
                 var source = ProjectPathPolicy.OpenSource(owner, clip.Source.RelativePath);
                 sources.Add(source);
                 await ValidateSource(source, clip.Source, ct);
-                try { evidence.Add(await ProjectPacketInspector.InspectAsync(streaming, source, ct)); }
-                catch (ProjectRemuxIncompatibleException ex)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    Log.Information("Project source cannot certify fast export; using rendering: {Reason}", ex.Message);
-                    return null;
-                }
+            }
+            List<ProjectSourceEvidence> evidence;
+            try
+            {
+                evidence = await InspectTimelineAsync(streaming, plan, sources, trimmed, ct);
+            }
+            catch (ProjectRemuxIncompatibleException ex)
+            {
+                ct.ThrowIfCancellationRequested();
+                Log.Information("Project source cannot certify fast export; using rendering: {Reason}", ex.Message);
+                return null;
             }
             var decision = ProjectExportPlanner.Select(plan, evidence);
             Log.Information("Project export strategy {Strategy}; reason {Reason}; clips {Count}; inspect {ElapsedMs}ms",
                 decision.Strategy, decision.Reason, evidence.Count, watch.ElapsedMilliseconds);
             if (decision.Strategy == ProjectExportStrategy.Render) return null;
-            if (decision.Strategy == ProjectExportStrategy.ConcatConvertAudio)
+            var directAudio = decision.Strategy == ProjectExportStrategy.ConcatCopy && evidence[0].Audio is not null;
+            // Keep capacity for other desktop tasks. Avoid the extra reads and
+            // splice checks on short projects and on low-core machines.
+            int cores = Environment.ProcessorCount;
+            var workers = process is not IProjectMediaWorkerFactory ? 1 :
+                cores >= 8 && plan.AudioSampleCount >= 10L * 60 * 48000 ? 6 : Math.Clamp(cores / 2, 1, 4);
+            var smart = ProjectSmartJoin.TryPlan(plan, evidence, workers);
+            if (decision.Strategy == ProjectExportStrategy.SmartRender)
+            {
+                if (evidence[0].Audio is not null && smart is null) return null;
+                if (!await TryRenderCutsAsync(owner, plan, smart, directory, temporary, create, owned,
+                    progress, streaming, sources, evidence, ct)) return null;
+                ct.ThrowIfCancellationRequested();
+                var path = directory.PublishVerified(temporary,
+                    $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{exportId:N}.mp4");
+                owned.Remove(temporary);
+                progress.Report(1);
+                return new(true, path, null);
+            }
+            if (decision.Strategy == ProjectExportStrategy.ConcatConvertAudio || (directAudio && smart is null))
+            {
+                if (smart is { } join)
+                {
+                    if (await TrySmartJoinAsync(owner, plan, join, directory, temporary, create, owned, progress,
+                        streaming, sources, evidence, ct))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        var path = directory.PublishVerified(temporary,
+                            $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{exportId:N}.mp4");
+                        owned.Remove(temporary);
+                        progress.Report(1);
+                        return new(true, path, null);
+                    }
+                    if (progress is ProjectExportTimingProgress timing)
+                        progress = new ResumeProgress(progress, timing.LastProgress);
+                }
+                if (trimmed) return null; // Never remux an entire source after a cut failed.
                 return await TryNormalizedAudioExportAsync(snapshot, plan, directory, temporary, exportId,
                     create, owned, progress, streaming, sources, evidence, ct);
+            }
             ReportPhase(progress, decision.Strategy == ProjectExportStrategy.ConvertAudioOnly
                 ? RecordingExportPhase.ConvertingAudio : RecordingExportPhase.Copying);
             var totalBytes = sources.Sum(s => s.Length);
@@ -58,6 +102,8 @@ public sealed partial class ProjectFfmpegExporter
                 watch.Restart();
                 await using (var output = create(temporary))
                 {
+                    var copy = new ExportFractionProgress(p => progress.Report(.1 + .79 * p));
+                    var frames = evidence.Sum(e => e.Video.PacketCount);
                     if (decision.Strategy == ProjectExportStrategy.ConcatCopy)
                     {
                         await using (var manifest = create(manifestName))
@@ -66,12 +112,15 @@ public sealed partial class ProjectFfmpegExporter
                             manifest.Flush(true);
                         }
                         await using (var manifest = directory.Read(manifestName))
-                            await process.RunAsync(ProjectMediaJob.ConcatWholeRecordings(evidence, totalBytes), [manifest, ..sources], output, ct);
+                            await process.RunAsync(ProjectMediaJob.ConcatWholeRecordings(evidence, totalBytes)
+                                .WithProgress(copy, totalFrames: frames), [manifest, ..sources], output, ct);
                         directory.DeleteOwnedFile(manifestName);
                         owned.Remove(manifestName);
                     }
                     else await process.RunAsync(ProjectMediaJob.RemuxWholeRecording(plan,
-                        decision.Strategy == ProjectExportStrategy.ConvertAudioOnly, evidence[0].Audio is not null), sources, output, ct);
+                        decision.Strategy == ProjectExportStrategy.ConvertAudioOnly, evidence[0].Audio is not null)
+                        .WithProgress(copy, totalFrames: frames), sources, output, ct);
+                    ct.ThrowIfCancellationRequested();
                     output.Flush(true);
                 }
                 Log.Information("Project {Strategy} completed in {ElapsedMs}ms", decision.Strategy, watch.ElapsedMilliseconds);
@@ -79,8 +128,13 @@ public sealed partial class ProjectFfmpegExporter
                 ReportPhase(progress, RecordingExportPhase.Verifying);
                 watch.Restart();
                 await using (var output = directory.Read(temporary))
+                {
                     await ProjectRemuxVerifier.VerifyAsync(process, streaming, output, evidence,
-                        decision.Strategy == ProjectExportStrategy.ConvertAudioOnly, ct);
+                        directAudio || decision.Strategy == ProjectExportStrategy.ConvertAudioOnly, ct,
+                        normalizedAudioSamples: smart?.TotalSamples, join: smart, verifyVideo: trimmed);
+                    if (smart is not null)
+                        await ProjectSmartJoinCheck.VerifyAsync(process, plan, smart, sources, output, ct);
+                }
                 Log.Information("Project remux verification completed in {ElapsedMs}ms", watch.ElapsedMilliseconds);
                 ct.ThrowIfCancellationRequested();
                 var path = directory.PublishVerified(temporary, $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{exportId:N}.mp4");
@@ -88,10 +142,19 @@ public sealed partial class ProjectFfmpegExporter
                 progress.Report(1);
                 return new(true, path, null);
             }
-            catch (ProjectRemuxIncompatibleException ex)
+            catch (Exception ex) when (ex is ProjectRemuxIncompatibleException || (directAudio && ex is InvalidDataException))
             {
-                Log.Information("Project remux verification requires rendering: {Reason}", ex.Message);
+                ct.ThrowIfCancellationRequested();
+                Log.Information("Project remux verification failed: {Reason}", ex.Message);
                 if (owned.Contains(temporary)) { directory.DeleteOwnedFile(temporary); owned.Remove(temporary); }
+                if (directAudio)
+                {
+                    if (owned.Contains(manifestName)) { directory.DeleteOwnedFile(manifestName); owned.Remove(manifestName); }
+                    if (progress is ProjectExportTimingProgress timing)
+                        progress = new ResumeProgress(progress, timing.LastProgress);
+                    return await TryNormalizedAudioExportAsync(snapshot, plan, directory, temporary, exportId,
+                        create, owned, progress, streaming, sources, evidence, ct);
+                }
                 return null;
             }
         }

@@ -10,8 +10,9 @@ using ScreenRecorder.Media.Projects;
 namespace ScreenRecorder.Platform.Windows;
 
 /// <summary>FFmpeg receives only the bound file handles and private output pipes. No source path is reopened.</summary>
-public sealed class WindowsProjectMediaProcess : IProjectMediaProcess, IProjectStreamingMediaProcess
+public sealed class WindowsProjectMediaProcess : IProjectMediaProcess, IProjectStreamingMediaProcess, IProjectMediaWorkerFactory
 {
+    public IProjectMediaProcess CreateWorker() => new WindowsProjectMediaProcess(executable);
     private readonly string executable;
     private readonly SemaphoreSlim gate = new(1, 1);
     public WindowsProjectMediaProcess(string executable)

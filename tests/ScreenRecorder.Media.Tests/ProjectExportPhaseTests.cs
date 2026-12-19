@@ -41,6 +41,37 @@ public class ProjectExportPhaseTests
         var strings=new ScreenRecorder.Core.Localization.LocalizationService{CurrentLanguage=language};
         Assert.Equal(expected,strings["ProjectExportPhasePackaging"]);
     }
+    [Fact]
+    public void TimeEstimateNeedsSustainedProgressAndResetsOnStallPhaseOrNewJob()
+    {
+        var estimate = new ExportTimeEstimate();
+        var job = new RecordingExportStatus(Guid.NewGuid(), 1, RecordingExportState.Running, .1)
+            { Phase = RecordingExportPhase.ConvertingAudio };
+        TimeSpan? At(double seconds, double fraction) =>
+            estimate.Update(job with { Progress = fraction }, TimeSpan.FromSeconds(seconds));
+        Assert.Null(At(0, .1));
+        Assert.Null(At(1, .15));
+        Assert.Equal(TimeSpan.FromSeconds(14), At(4, .3));
+        Assert.Null(At(10, .3));
+        Assert.Null(At(11, .4));
+        Assert.NotNull(At(15, .6));
+        job = job with { ExportId = Guid.NewGuid() };
+        Assert.Null(At(19, .7));
+        job = job with { Phase = RecordingExportPhase.Verifying };
+        Assert.Null(At(23, .9));
+        Assert.Null(At(27, 1));
+    }
+
+    [Theory]
+    [InlineData(ScreenRecorder.Core.Localization.AppLanguage.ZhTw, "預估剩餘 01:23")]
+    [InlineData(ScreenRecorder.Core.Localization.AppLanguage.EnUs, "About 01:23 left")]
+    [InlineData(ScreenRecorder.Core.Localization.AppLanguage.JaJp, "残り約 01:23")]
+    public void RemainingTimeIsLocalized(ScreenRecorder.Core.Localization.AppLanguage language, string expected)
+    {
+        var strings = new ScreenRecorder.Core.Localization.LocalizationService { CurrentLanguage = language };
+        Assert.Equal(expected, strings.GetFormatted("ProjectExportRemaining", "01:23"));
+    }
+
     private sealed class ClosedClient : IProjectClient
     {
         public Task<ProjectReply> SendAsync(string command, ProjectRequest request, CancellationToken ct = default)

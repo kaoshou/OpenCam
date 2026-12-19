@@ -123,6 +123,19 @@ public sealed class BoundDirectory : IDisposable
         return RecoverySourceFile.FromUnixHandle(new SafeFileHandle((IntPtr)fd, true));
     }
 
+    /// <summary>Independent seek position for a second reader of the same bound file.</summary>
+    public FileStream ReadSame(string name, FileStream original)
+    {
+        var reader = Read(name);
+        try
+        {
+            if (!RecoverySourceFile.SameFile(original.SafeFileHandle, reader.SafeFileHandle))
+                throw new IOException("Cannot verify identity of the staged file.");
+            return reader;
+        }
+        catch { reader.Dispose(); throw; }
+    }
+
     public FileStream CreateNew(string name) => Create(name, true);
 
     private FileStream Create(string name, bool exclusive)

@@ -9,8 +9,10 @@ using ScreenRecorder.Media.FFmpeg;
 namespace ScreenRecorder.Platform.macOS;
 
 /// <summary>Seekable bound-FD frame / bounded PCM extraction. No media path is reopened.</summary>
-public sealed class MacProjectMediaProcess : IProjectMediaProcess, IProjectStreamingMediaProcess
+public sealed class MacProjectMediaProcess : IProjectMediaProcess, IProjectStreamingMediaProcess, IProjectMediaWorkerFactory
 {
+    public bool CanTryAudioToolbox => true;
+    public IProjectMediaProcess CreateWorker() => new MacProjectMediaProcess(_executable);
     private readonly string _executable;
     private readonly SemaphoreSlim _gate = new(1, 1);
 

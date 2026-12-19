@@ -10,18 +10,35 @@ namespace ScreenRecorder.Media.Projects;
 public static class ProjectPacketInspector
 {
     public static async Task<ProjectSourceEvidence> InspectAsync(IProjectStreamingMediaProcess process, FileStream source,
-        CancellationToken ct, Action<int, long, long>? observe = null, Action<int, string>? observeHash = null)
+        CancellationToken ct, Action<int, long, long>? observe = null, Action<int, string>? observeHash = null, ProjectClip? range = null)
     {
         ProjectSourceEvidence? evidence = null;
         await process.RunStreamingAsync(ProjectMediaJob.InspectPackets(source.Length), source,
-            async (stream, token) => { evidence = await ParseAsync(stream, token, observe, observeHash); }, ct);
+            async (stream, token) => { evidence = await ParseAsync(stream, token, observe, observeHash, range); }, ct);
+        return evidence ?? throw new InvalidDataException("Missing source evidence.");
+    }
+
+    public static async Task<ProjectSourceEvidence[]> InspectRangesAsync(IProjectStreamingMediaProcess process,
+        FileStream source, IReadOnlyList<ProjectClip> ranges, CancellationToken ct)
+    {
+        if (ranges.Count is < 1 or > ProjectSmartJoin.ClipLimit) throw new ArgumentOutOfRangeException(nameof(ranges));
+        ProjectSourceEvidence[]? evidence = null;
+        await process.RunStreamingAsync(ProjectMediaJob.InspectPackets(source.Length), source,
+            async (stream, token) => { evidence = await ParseCoreAsync(stream, token, null, null, ranges); }, ct);
         return evidence ?? throw new InvalidDataException("Missing source evidence.");
     }
 
     public static async Task<ProjectSourceEvidence> ParseAsync(Stream stream, CancellationToken ct, Action<int, long, long>? observe = null,
-        Action<int, string>? observeHash = null)
+        Action<int, string>? observeHash = null, ProjectClip? range = null)
+        => (await ParseCoreAsync(stream, ct, observe, observeHash, range is null ? [] : [range]))[0];
+
+    private static async Task<ProjectSourceEvidence[]> ParseCoreAsync(Stream stream, CancellationToken ct,
+        Action<int, long, long>? observe, Action<int, string>? observeHash, IReadOnlyList<ProjectClip> ranges)
     {
+        // Decode probe output once per source. The full stream owns duration
+        // inference, while each retained window has independent rolling hashes.
         var packets = new Dictionary<int, PacketSummary>();
+        var windows = ranges.Select(_ => new PacketSummary()).ToArray();
         var streams = new Dictionary<int, Dictionary<string, string>>();
         double formatStart = 0;
         var line = new StringBuilder();
@@ -31,8 +48,9 @@ public static class ProjectPacketInspector
         try
         {
             while ((count = await reader.ReadAsync(buffer.AsMemory(), ct)) != 0)
-                foreach (var character in buffer.AsSpan(0, count).ToArray())
+                for (var i = 0; i < count; i++)
                 {
+                    var character = buffer[i];
                     if (character == '\n') { ReadLine(line.ToString()); line.Clear(); }
                     else if (character != '\r')
                     {
@@ -45,10 +63,37 @@ public static class ProjectPacketInspector
             var audios = streams.Where(p => p.Value.GetValueOrDefault("codec_type") == "audio").ToArray();
             if (videos.Length != 1 || audios.Length > 1 || streams.Count != videos.Length + audios.Length)
                 throw new InvalidDataException("Expected one video and at most one audio stream.");
-            return new(Build(videos[0]), audios.Length == 0 ? null : Build(audios[0])) { FormatStartSeconds = formatStart };
+            if (windows.Length > 0 && videos[0].Key != 0)
+                throw new ProjectRemuxIncompatibleException("Unexpected video stream order.");
+            var audio = audios.Length == 0 ? null : Build(audios[0]);
+            if (windows.Length == 0) return [new(Build(videos[0]), audio) { FormatStartSeconds = formatStart }];
+            var results = new ProjectSourceEvidence[windows.Length];
+            for (int i = 0; i < windows.Length; i++)
+            {
+                var video = Build(videos[0], i);
+                ProjectVideoLead? lead = null;
+                if (!video.StartsWithKeyframe)
+                {
+                    var tail = windows[i].Tail is { } t ? video with
+                    {
+                        FirstPts = t.First, EndPts = t.End, PacketCount = t.Count,
+                        StartsWithKeyframe = t.Key, MaximumDuration = t.Duration,
+                        PacketHash = t.HashComplete ? Convert.ToHexString(t.Hash.GetHashAndReset()) : "",
+                        PresentationTimingHash = Convert.ToHexString(t.TimingHash.GetHashAndReset())
+                    } : null;
+                    lead = new(tail?.FirstPts ?? video.EndPts, video.PacketCount - (tail?.PacketCount ?? 0),
+                        windows[i].LeadTiming ?? video.PresentationTimingHash, tail);
+                }
+                results[i] = new(video, audio) { FormatStartSeconds = formatStart, IsRange = true, Lead = lead };
+            }
+            return results;
         }
         catch (OverflowException ex) { throw new InvalidDataException("Probe timestamp overflow.", ex); }
-        finally { foreach (var p in packets.Values) { p.Hash.Dispose(); p.TimingHash.Dispose(); } }
+        finally
+        {
+            foreach (var p in packets.Values) p.Dispose();
+            foreach (var window in windows) window.Dispose();
+        }
 
         void ReadLine(string text)
         {
@@ -103,21 +148,67 @@ public static class ProjectPacketInspector
         void Record(int index, PacketSummary summary, Dictionary<string, string> values, long duration)
         {
             var pts = Integer(values, "pts");
+            if (index == 0 && windows.Length > 0)
+            {
+                // No reordered frames, hidden preroll or partial first/last frame.
+                // Hash only the exact retained packets, not deleted material.
+                if (!summary.IncreasingPts || values.GetValueOrDefault("dts") != values["pts"] ||
+                    values.GetValueOrDefault("flags", "").Contains('C'))
+                    throw new ProjectRemuxIncompatibleException("Trim requires decoding.");
+                var retained = false;
+                for (var i = 0; i < windows.Length; i++)
+                {
+                    var range = ranges[i];
+                    if (pts < range.InPts || pts >= range.OutPts) continue;
+                    retained = true;
+                    var window = windows[i];
+                    if (window.Count == 0 && pts != range.InPts)
+                        throw new ProjectRemuxIncompatibleException("Cut does not start on a frame.");
+                    if (window.Count > 0 && !window.Key && window.Tail is null && values.GetValueOrDefault("flags", "").Contains('K'))
+                    {
+                        window.LeadTiming = Convert.ToHexString(window.TimingHash.GetCurrentHash());
+                        window.Tail = new();
+                    }
+                    if (window.Tail is not null) Accumulate(window.Tail, values, pts, duration);
+                    Accumulate(window, values, pts, duration);
+                }
+                if (!retained) return;
+            }
+            else Accumulate(summary, values, pts, duration);
+            observeHash?.Invoke(index, values.GetValueOrDefault("data_hash", ""));
+            observe?.Invoke(index, pts, duration);
+        }
+
+        static void Accumulate(PacketSummary summary, Dictionary<string, string> values, long pts, long duration)
+        {
             summary.Origin ??= pts;
             Span<byte> timestamp = stackalloc byte[8];
             System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(timestamp, checked(pts - summary.Origin.Value));
             summary.TimingHash.AppendData(timestamp);
             if (summary.Count == 0) summary.Key = values.GetValueOrDefault("flags", "").Contains('K');
+            if (summary.Count != 0 && summary.End != pts) summary.Continuous = false;
             summary.First = Math.Min(summary.First, pts);
             summary.End = Math.Max(summary.End, checked(pts + duration));
             summary.Duration = Math.Max(summary.Duration, duration);
+            // Matroska rounds each 1024-sample AAC packet to milliseconds.
+            // Check against the absolute grid so a dropped packet cannot be
+            // hidden by an apparently plausible total track duration.
+            if (summary.RegularAac)
+            {
+                var frame = summary.Count - (summary.Origin == -21 ? 1 : 0);
+                var skip = values.GetValueOrDefault("side_datum/skip_samples:skip_samples") ??
+                    values.GetValueOrDefault("skip_samples");
+                // ffprobe 7 reports the pre-roll as negative media time only.
+                // Newer probes additionally identify the decoder skip samples.
+                summary.RegularAac = summary.Origin is -21 or 0 &&
+                    pts == (long)Math.Round(frame * 1024m / 48) &&
+                    values.GetValueOrDefault("dts") == values["pts"] &&
+                    !values.GetValueOrDefault("flags", "").Contains('C') &&
+                    values.GetValueOrDefault("side_datum/skip_samples:discard_padding", values.GetValueOrDefault("discard_padding", "0")) == "0" &&
+                    (skip is null || skip == (pts == -21 ? "1024" : "0"));
+            }
             summary.Count = checked(summary.Count + 1);
-            var hash = values.GetValueOrDefault("data_hash", "");
-            if (hash.Length == 71 && hash.StartsWith("SHA256:", StringComparison.Ordinal) && hash.AsSpan(7).ToArray().All(Uri.IsHexDigit))
-                summary.Hash.AppendData(Convert.FromHexString(hash[7..]));
-            else summary.HashComplete = false;
-            observeHash?.Invoke(index, hash);
-            observe?.Invoke(index, pts, duration);
+            if (!AppendHash(summary.Hash, values.GetValueOrDefault("data_hash", ""))) summary.HashComplete = false;
             if (long.TryParse(values.GetValueOrDefault("dts"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var dts))
             {
                 if (summary.Dts is { } previous && dts <= previous) summary.Monotonic = false;
@@ -125,7 +216,7 @@ public static class ProjectPacketInspector
             }
         }
 
-        ProjectStreamEvidence Build(KeyValuePair<int, Dictionary<string, string>> entry)
+        ProjectStreamEvidence Build(KeyValuePair<int, Dictionary<string, string>> entry, int window = -1)
         {
             var fields = entry.Value;
             if (!packets.TryGetValue(entry.Key, out var p)) throw new InvalidDataException("Empty media stream.");
@@ -147,12 +238,23 @@ public static class ProjectPacketInspector
                 Record(entry.Key, p, tail, p.LastInterval);
                 p.Pending = null;
             }
+            if (window >= 0)
+            {
+                p = windows[window];
+                var range = ranges[window];
+                if (p.Count == 0 || p.First != range.InPts || p.End != range.OutPts || n != 1 || d != 1000)
+                    throw new ProjectRemuxIncompatibleException("Cut is not on the exact source grid.");
+            }
             if (p.Count == 0) throw new InvalidDataException("Empty media stream.");
             return new(fields.GetValueOrDefault("codec_name", ""), fields.GetValueOrDefault("extradata_hash", ""),
                 OptionalInt("width"), OptionalInt("height"), fields.GetValueOrDefault("pix_fmt", ""), new(n, d),
                 fields.GetValueOrDefault("r_frame_rate", ""), OptionalInt("sample_rate"), Layout(),
                 p.Count, p.First, p.End, p.Duration, p.Key, p.Monotonic)
-                { PacketHash = p.HashComplete ? Convert.ToHexString(p.Hash.GetHashAndReset()) : "",
+                { ContinuousVideo = p.Continuous && p.IncreasingPts && fields.GetValueOrDefault("codec_type") == "video",
+                    RegularAac = p.RegularAac && !p.InferredDuration && n == 1 && d == 1000 &&
+                        fields.GetValueOrDefault("codec_name") == "aac" && fields.GetValueOrDefault("profile") == "LC" &&
+                        OptionalInt("sample_rate") == 48000 && Layout() == "stereo",
+                    PacketHash = p.HashComplete ? Convert.ToHexString(p.Hash.GetHashAndReset()) : "",
                     PresentationTimingHash = Convert.ToHexString(p.TimingHash.GetHashAndReset()) };
             int OptionalInt(string name) => fields.TryGetValue(name, out var value) && int.TryParse(value, out var parsed) ? parsed : 0;
             string Layout() => fields.GetValueOrDefault("channel_layout", "") is "" or "unknown"
@@ -161,14 +263,27 @@ public static class ProjectPacketInspector
         }
     }
 
+    internal static bool AppendHash(IncrementalHash target, string hash)
+    {
+        Span<byte> bytes = stackalloc byte[32];
+        if (hash.Length != 71 || !hash.StartsWith("SHA256:", StringComparison.Ordinal) ||
+            Convert.FromHexString(hash.AsSpan(7), bytes, out _, out int written) != System.Buffers.OperationStatus.Done ||
+            written != bytes.Length) return false;
+        target.AppendData(bytes);
+        return true;
+    }
+
     private static ProjectRemuxIncompatibleException MissingDuration()
         => new("Packet duration is unavailable or ambiguous; verified rendering is required.");
 
     private static long Integer(Dictionary<string, string> fields, string name)
         => fields.TryGetValue(name, out var text) && long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result)
             ? result : throw new InvalidDataException($"Missing packet {name}.");
-    private sealed class PacketSummary
+    private sealed class PacketSummary : IDisposable
     {
+        public void Dispose() { Hash.Dispose(); TimingHash.Dispose(); Tail?.Dispose(); }
+        public PacketSummary? Tail;
+        public string? LeadTiming;
         public readonly IncrementalHash Hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         public readonly IncrementalHash TimingHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         public long? Origin;
@@ -176,6 +291,7 @@ public static class ProjectPacketInspector
         public long? ArrivalPts;
         public long LastInterval;
         public bool InferredDuration, IncreasingPts = true;
+        public bool RegularAac = true, Continuous = true;
         public bool HashComplete = true;
         public long Count, Duration;
         public long First = long.MaxValue, End = long.MinValue;

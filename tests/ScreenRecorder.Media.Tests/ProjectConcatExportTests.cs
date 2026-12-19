@@ -293,7 +293,7 @@ public partial class ProjectConcatExportTests
 
     // Fail only the final copy-output inspection, keeping real source reads, PCM,
     // rendering and file publication. I/O failure must not be mistaken for incompatibility.
-    private sealed class FailingFinalProbe(IProjectMediaProcess inner, int fault, int sourceCount)
+    private sealed class FailingFinalProbe(IProjectMediaProcess inner, int fault, int sourceCount, bool once = false)
         : IProjectMediaProcess, IProjectStreamingMediaProcess
     {
         private int _probes;
@@ -303,7 +303,7 @@ public partial class ProjectConcatExportTests
             Func<Stream, CancellationToken, Task> consume, CancellationToken ct)
         {
             // Bound-directory streams are handle-only and deliberately have no path name.
-            if (++_probes > sourceCount)
+            if (++_probes > sourceCount && (!once || _probes == sourceCount + 1))
                 throw fault == 1 ? new ProjectRemuxIncompatibleException("Injected output boundary mismatch")
                     : new IOException("Injected read failure");
             return ((IProjectStreamingMediaProcess)inner).RunStreamingAsync(job, input, consume, ct);

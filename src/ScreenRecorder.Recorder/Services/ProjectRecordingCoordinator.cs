@@ -252,6 +252,7 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
 
     private async Task StartCoreAsync(RecordingConfiguration config, CancellationToken ct, string? preparedSessionId = null)
     {
+        (exporter as ProjectFfmpegExporter)?.CancelInspection();
         RequireNoExport();
         if (_handle is null || Mode is not (ProjectMode.Ready or ProjectMode.Paused))
             throw new InvalidOperationException("Project is not ready to record.");
@@ -298,6 +299,9 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
             if (!pause.Success) throw new IOException(pause.ErrorMessage);
             await CommitSessionAsync(operationId, ct);
             Mode = ProjectMode.Paused;
+            if (exporter is ProjectFfmpegExporter mp4 &&
+                _handle.Current.Sources.LastOrDefault(source => source.SessionId == _session.SessionId) is { } saved)
+                _ = mp4.InspectWhilePausedAsync(_handle, saved);
         }
         catch { Mode = ProjectMode.SaveFailed; throw; }
     }, operationId, "pause", ct);
@@ -307,6 +311,7 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
 
     private async Task FinishCoreAsync(Guid operationId, CancellationToken ct)
     {
+        (exporter as ProjectFfmpegExporter)?.CancelInspection();
         if (_handle is null || _session is null || Mode is not (ProjectMode.Recording or ProjectMode.Paused or ProjectMode.SaveFailed))
             throw new InvalidOperationException("No project recording session to finish.");
         await EnsureSavedForOperationAsync(ct);
@@ -565,6 +570,7 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
 
     public async ValueTask DisposeAsync()
     {
+        (exporter as ProjectFfmpegExporter)?.CancelInspection();
         _importCancellation?.Cancel();
         if (_importTask is not null) await _importTask;
         _importCancellation?.Dispose();

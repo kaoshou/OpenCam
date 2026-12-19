@@ -67,12 +67,30 @@ internal static class RecoverySourceFile
         return new FileStream(handle, FileAccess.Read);
     }
 
+    // Both handles must stay open through the comparison. A matching name
+    // or byte count is insufficient if a staged file has been replaced.
+    internal static bool SameFile(SafeFileHandle first, SafeFileHandle second)
+    {
+        if (OperatingSystem.IsWindows())
+            return GetFileInformationByHandle(first, out var a) && GetFileInformationByHandle(second, out var b)
+                && (a.Volume, a.IndexHigh, a.IndexLow) == (b.Volume, b.IndexHigh, b.IndexLow);
+        if (OperatingSystem.IsMacOS())
+            return fstat(first, out var x) == 0 && fstat(second, out var y) == 0
+                && (x.Device, x.Inode) == (y.Device, y.Inode);
+        const uint inode = 0x100; // STATX_INO via AT_EMPTY_PATH
+        return OperatingSystem.IsLinux() && statx(first, "", 0x1000, inode, out var l) == 0
+            && statx(second, "", 0x1000, inode, out var r) == 0 && (l.Mask & r.Mask & inode) != 0
+            && (l.DeviceMajor, l.DeviceMinor, l.Inode) == (r.DeviceMajor, r.DeviceMinor, r.Inode);
+    }
+
     // Darwin's public 64-bit struct stat layout (arm64 and x86_64).
     [StructLayout(LayoutKind.Explicit, Size = 144)]
     private struct MacStat
     {
+        [FieldOffset(0)] public int Device;
         [FieldOffset(4)] public ushort Mode;
         [FieldOffset(6)] public ushort Links;
+        [FieldOffset(8)] public ulong Inode;
     }
     [StructLayout(LayoutKind.Explicit, Size = 256)]
     private struct LinuxStatx
@@ -80,6 +98,9 @@ internal static class RecoverySourceFile
         [FieldOffset(0)] public uint Mask;
         [FieldOffset(16)] public uint Links;
         [FieldOffset(28)] public ushort Mode;
+        [FieldOffset(32)] public ulong Inode;
+        [FieldOffset(136)] public uint DeviceMajor;
+        [FieldOffset(140)] public uint DeviceMinor;
     }
     [StructLayout(LayoutKind.Sequential)]
     private struct WindowsFileInfo
