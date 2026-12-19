@@ -38,6 +38,7 @@ jobs:
           git archive --format=zip --output=baseline.zip 20c4cbb64acd3823922493fa25de8d7c3bbb10f6
           if ($LASTEXITCODE) { throw 'Missing baseline' }
           Expand-Archive baseline.zip baseline
+          Copy-Item scripts/export-check/ExactEditorScrubPixelComparison.cs tests/ScreenRecorder.Media.Tests/ExactEditorScrubPixelComparison.cs -ErrorAction Stop
           foreach ($root in @('baseline','.')) {
             Write-Host "Target $root"
             Copy-Item scripts/export-check/LongEditorScrubMeasurement.cs "$root/tests/ScreenRecorder.Media.Tests/LongEditorScrubMeasurement.cs" -ErrorAction Stop
@@ -50,5 +51,9 @@ jobs:
       - name: Media pipe and recovery regression checks
         shell: pwsh
         run: |
+          $env:OC_LONG_SOURCE = (Resolve-Path lesson.mkv).Path
           dotnet test tests/ScreenRecorder.Media.Tests -c Release --no-build --filter 'FullyQualifiedName~ProjectRecordingIntegrationTests|FullyQualifiedName~Editor|FullyQualifiedName~RecordingRecoveryTests|FullyQualifiedName~RecoveryRaceTests|FullyQualifiedName~ProjectIpcTests|FullyQualifiedName~RecoveryFormatSecurityTests|FullyQualifiedName~ProjectPointerCompositor|FullyQualifiedName~MediaTransfer|FullyQualifiedName~SlowMediaReader|FullyQualifiedName~HdPreviewTraverses|FullyQualifiedName~ProjectCommitRecovery|FullyQualifiedName~ProjectDraftFailureRecovery|FullyQualifiedName~ProjectInsertionRecovery|FullyQualifiedName~ProjectSubtitleIpcTests|FullyQualifiedName~ResumeFailure|FullyQualifiedName~FailedAttemptPaths|FullyQualifiedName~RealSyntheticSegments|FullyQualifiedName~AudioLossRestartFailure' --logger 'console;verbosity=normal'
           if ($LASTEXITCODE) { throw 'Regression check failed' }
+
+          dotnet test tests/ScreenRecorder.Media.Tests -c Release --no-build --filter 'FullyQualifiedName~ExactEditorScrubPixelComparison' --logger 'console;verbosity=detailed'
+          if ($LASTEXITCODE) { throw 'Frame mismatch' }
