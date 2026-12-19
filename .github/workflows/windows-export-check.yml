@@ -29,7 +29,7 @@ jobs:
           if (!$tools) { throw 'Missing tools' }
           $tools.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           Get-CimInstance Win32_Processor | Format-Table Name,NumberOfLogicalProcessors
-      - name: Measure one hour timeline on the same runner before and after
+      - name: Measure preview through authenticated control and media pipes
         shell: pwsh
         run: |
           python scripts/export-check/fixture.py
@@ -40,15 +40,15 @@ jobs:
           Expand-Archive baseline.zip baseline
           foreach ($root in @('baseline','.')) {
             Write-Host "Target $root"
-            python scripts/export-check/writebench.py $root
+            Copy-Item scripts/export-check/LongEditorScrubMeasurement.cs "$root/tests/ScreenRecorder.Media.Tests/LongEditorScrubMeasurement.cs" -ErrorAction Stop
             if ($LASTEXITCODE) { throw 'Cannot set up measurement' }
             dotnet test "$root/tests/ScreenRecorder.Media.Tests" -c Release -m:1 /nodeReuse:false --filter 'FullyQualifiedName~LongEditorScrubMeasurement' --logger 'console;verbosity=detailed' | Tee-Object "$root/drag.log"
             if ($LASTEXITCODE) { throw 'Measurement failed' }
             $results = Select-String -Path "$root/drag.log" -Pattern 'DRAG .* steps='
             if ($results.Count -ne 5 -or ($results.Line -match 'displayed=0 ')) { throw 'Missing previews' }
           }
-      - name: Preview, resume, export and original integrity regression checks
+      - name: Media pipe and recovery regression checks
         shell: pwsh
         run: |
-          dotnet test tests/ScreenRecorder.Media.Tests -c Release --no-build --filter 'FullyQualifiedName~ProjectFrame_|FullyQualifiedName~ProjectPreviewPresenterTests|FullyQualifiedName~ProjectScrub|FullyQualifiedName~ScrubSession|FullyQualifiedName~ProjectWaveform|FullyQualifiedName~ProjectPointerPreview|FullyQualifiedName~ProjectFrameCache|FullyQualifiedName~ProjectExportProgressTests|FullyQualifiedName~SmartJoinChecksDecodedAudioAndProtectsSources|FullyQualifiedName~PacketHashesComparePayload|FullyQualifiedName~RecordingEncoderLifecycleTests.Project|FullyQualifiedName~ProjectPreviewDecoder|FullyQualifiedName~ProjectPlayback' --logger 'console;verbosity=normal'
+          dotnet test tests/ScreenRecorder.Media.Tests -c Release --no-build --filter 'FullyQualifiedName~ProjectRecordingIntegrationTests|FullyQualifiedName~Editor|FullyQualifiedName~RecordingRecoveryTests|FullyQualifiedName~RecoveryRaceTests|FullyQualifiedName~ProjectIpcTests|FullyQualifiedName~RecoveryFormatSecurityTests|FullyQualifiedName~ProjectPointerCompositor|FullyQualifiedName~MediaTransfer|FullyQualifiedName~SlowMediaReader|FullyQualifiedName~HdPreviewTraverses|FullyQualifiedName~ProjectCommitRecovery|FullyQualifiedName~ProjectDraftFailureRecovery|FullyQualifiedName~ProjectInsertionRecovery|FullyQualifiedName~ProjectSubtitleIpcTests|FullyQualifiedName~ResumeFailure|FullyQualifiedName~FailedAttemptPaths|FullyQualifiedName~RealSyntheticSegments|FullyQualifiedName~AudioLossRestartFailure' --logger 'console;verbosity=normal'
           if ($LASTEXITCODE) { throw 'Regression check failed' }
