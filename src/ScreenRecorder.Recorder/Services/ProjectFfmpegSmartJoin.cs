@@ -105,15 +105,15 @@ public sealed partial class ProjectFfmpegExporter
             ReportPhase(progress, RecordingExportPhase.Verifying);
             await using (var output = directory.Read(temporary))
             {
-                Task VerifyPackets() => ProjectRemuxVerifier.VerifyAsync(process, streaming, output, evidence, true, ct,
-                    normalizedAudioSamples: plan.AudioSampleCount, join: join);
+                Task VerifyPackets(Func<FileStream>? second = null) => ProjectRemuxVerifier.VerifyAsync(process, streaming, output, evidence, true, ct,
+                    normalizedAudioSamples: plan.AudioSampleCount, join: join, openCheckpointReader: second);
                 if (Environment.ProcessorCount >= 4 && process is IProjectMediaWorkerFactory factory
                     && factory.CreateWorker() is { } audioWorker && !ReferenceEquals(process, audioWorker))
                 {
                     // Compare splice audio while scanning packets. Neither reader
                     // may change the other's seek position or outlive the output.
                     await using var audioOutput = directory.ReadSame(temporary, output);
-                    await CompleteMediaJobsAsync([VerifyPackets(),
+                    await ProjectMediaJob.CompleteAllAsync([VerifyPackets(() => directory.ReadSame(temporary, output)),
                         ProjectSmartJoinCheck.VerifyAsync(audioWorker, plan, join, sources, audioOutput, ct)]);
                 }
                 else
@@ -142,21 +142,6 @@ public sealed partial class ProjectFfmpegExporter
                 directory.DeleteOwnedFile(name);
                 owned.Remove(name);
             }
-        }
-    }
-
-    // Wait for every handle lease, even on cancellation. An incompatible
-    // codec must never conceal another worker's read or write failure.
-    private static async Task CompleteMediaJobsAsync(IEnumerable<Task> jobs)
-    {
-        var all = Task.WhenAll(jobs);
-        try { await all; }
-        catch (Exception ex) when (ex is ProjectRemuxIncompatibleException or InvalidDataException)
-        {
-            if (all.Exception!.InnerExceptions.Any(e =>
-                e is not (ProjectRemuxIncompatibleException or InvalidDataException)))
-                throw new IOException("A parallel export operation failed.", all.Exception);
-            throw;
         }
     }
 
@@ -275,7 +260,7 @@ public sealed partial class ProjectFfmpegExporter
                 }
                 catch { stop.Cancel(); throw; }
             }
-            await CompleteMediaJobsAsync(groups.Select(Encode));
+            await ProjectMediaJob.CompleteAllAsync(groups.Select(Encode));
             ct.ThrowIfCancellationRequested();
             report(1);
         }

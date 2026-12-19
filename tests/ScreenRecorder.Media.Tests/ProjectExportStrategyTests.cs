@@ -95,6 +95,45 @@ public class ProjectExportStrategyTests
     }
 
     [Fact]
+    public async Task CheckpointReadersPartitionEveryEndpointAndDrainBeforeFailure()
+    {
+        await using var primary = File.OpenRead(typeof(ProjectExportStrategyTests).Assembly.Location);
+        var points = Enumerable.Range(0, 24).Select(i => i * 50L).ToArray();
+        var decoder = new CheckpointProbe();
+        FileStream? extra = null;
+        FileStream Open() => extra = File.OpenRead(primary.Name);
+        await ProjectRemuxVerifier.DecodeCheckpointsAsync(decoder, primary, points, new(1, 1000), Open, default);
+        Assert.NotNull(extra);
+        Assert.False(extra.CanRead);
+        Assert.True(primary.CanRead);
+        Assert.Equal(points, decoder.Reads.Select(r => r.Pts).Order().ToArray());
+        Assert.Equal(12, decoder.Reads.Count(r => r.Stream == primary));
+        Assert.Equal(12, decoder.Reads.Count(r => r.Stream == extra));
+
+        var failing = new CheckpointProbe(fail: true);
+        await Assert.ThrowsAsync<IOException>(() => ProjectRemuxVerifier.DecodeCheckpointsAsync(
+            failing, primary, points, new(1, 1000), Open, default));
+        Assert.Equal(2, failing.Reads.Count);
+        Assert.False(extra.CanRead);
+    }
+
+    private sealed class CheckpointProbe(bool fail = false) : IProjectMediaProcess, IProjectMediaWorkerFactory
+    {
+        public System.Collections.Concurrent.ConcurrentBag<(long Pts, FileStream Stream)> Reads { get; init; } = [];
+        public IProjectMediaProcess CreateWorker() => new CheckpointProbe(fail) { Reads = Reads };
+        public async Task<ProjectMediaResult> RunAsync(ProjectMediaJob job, IReadOnlyList<FileStream> inputs,
+            FileStream? output, CancellationToken ct)
+        {
+            await Task.Yield();
+            Assert.True(inputs[0].CanRead);
+            Reads.Add((job.SourcePts, inputs[0]));
+            if (fail && job.SourcePts == 0) throw new InvalidDataException("Bad frame");
+            if (fail) throw new IOException("Disk error");
+            return new([], "");
+        }
+    }
+
+    [Fact]
     public async Task PacketParserAcceptsReorderedPtsButRejectsDecreasingDts()
     {
         const string stream = "stream|index=0|codec_name=h264|codec_type=video|width=64|height=36|pix_fmt=yuv420p|time_base=1/1000|r_frame_rate=30/1|extradata_hash=SHA256:abc\n";
@@ -107,6 +146,27 @@ public class ProjectExportStrategyTests
         Assert.False(bad.Video.MonotonicDts);
         await Assert.ThrowsAsync<InvalidDataException>(() => Parse(packets.Replace("duration=33", "duration=9223372036854775807") + stream));
         await Assert.ThrowsAsync<InvalidDataException>(() => Parse(new string('x', 65537)));
+    }
+
+    [Theory]
+    [InlineData("|skip_samples=1024|discard_padding=0", true)]
+    [InlineData("|side_datum/skip_samples:skip_samples=1024", true)]
+    [InlineData("|skip_samples=0", false)]
+    [InlineData("|skip_samples=1024|side_datum/skip_samples:skip_samples=512", false)]
+    [InlineData("|discard_padding=1", false)]
+    [InlineData("|side_datum/skip_samples:discard_padding=1", false)]
+    public async Task PacketParserKeepsSideDataAcrossReadBoundaries(string sideData, bool regular)
+    {
+        string text = new string('x', 4090) + "\r\n" +
+            $"packet|pts=-21|stream_index=1|data_hash=SHA256:{1:x64}|dts=-21|duration=21{sideData}\r\n" +
+            $"packet|stream_index=1|pts=0|dts=0|duration=21|flags=K__|data_hash=SHA256:{2:x64}\n" +
+            "packet|stream_index=0|pts=0|dts=0|duration=50|flags=K__\n" +
+            "stream|index=0|codec_type=video|codec_name=h264|time_base=1/1000\n" +
+            "stream|index=1|codec_type=audio|codec_name=aac|profile=LC|sample_rate=48000|channels=2|time_base=1/1000";
+        var audio = (await Parse(text)).Audio!;
+        Assert.Equal(regular, audio.RegularAac);
+        Assert.Equal(2, audio.PacketCount);
+        Assert.NotEmpty(audio.PacketHash);
     }
 
     [Theory]

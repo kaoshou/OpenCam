@@ -46,7 +46,7 @@ public partial class ProjectConcatExportTests
     [InlineData(25)] // Same recovery, with a nonzero source offset
     [InlineData(9)] // Volume edit forces rendering at a video seek point
     [InlineData(10)] // Cancel during parallel audio encoding
-    [InlineData(8)] // Paused inspection, cancellation, cache hit, same-size tampering
+    [InlineData(8)] // Repeated export cache hit and same-size tampering
     [InlineData(7)] // Many pauses, not aligned to AAC
     [InlineData(0)] // exact AAC boundaries
     [InlineData(1)] // verification mismatch -> normalize audio
@@ -139,21 +139,18 @@ public partial class ProjectConcatExportTests
             {
                 var counting = new CountingProbe(process);
                 exporter = new ProjectFfmpegExporter(counting);
-                var pending = exporter.InspectWhilePausedAsync(owner, source);
-                exporter.CancelInspection();
-                await pending;
                 Assert.Equal(0, counting.Probes);
-                await exporter.InspectWhilePausedAsync(owner, source);
-                exporter.CancelInspection();
-                Assert.Equal(1, counting.Probes);
-                var export = await Run();
-                Assert.True(export.Success, export.Error);
-                Assert.Equal(2, counting.Probes); // one additional output scan, no second timing scan
+                var first = await Run();
+                Assert.True(first.Success, first.Error);
+                Assert.Equal(2, counting.Probes); // source and first output
+                var second = await Run();
+                Assert.True(second.Success, second.Error);
+                Assert.Equal(3, counting.Probes); // only the second output is new
                 await using (var mutate = File.OpenWrite(path))
                     mutate.WriteByte(0);
                 await Assert.ThrowsAsync<InvalidDataException>(Run);
-                Assert.Equal(2, counting.Probes);
-                Assert.Single(Directory.GetFiles(destination));
+                Assert.Equal(3, counting.Probes);
+                Assert.Equal(2, Directory.GetFiles(destination).Length);
                 return;
             }
             if (fault is 2 or 3 or 10 or 17 or 19 or 27 or 29)

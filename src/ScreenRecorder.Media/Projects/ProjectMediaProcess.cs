@@ -31,6 +31,21 @@ public sealed record ProjectMediaResult(byte[] Output, string Diagnostic);
 /// <summary>Closed set of validated operations, never UI-supplied command-line arguments.</summary>
 public sealed partial class ProjectMediaJob
 {
+    // Wait for every handle lease, even on cancellation. An incompatible
+    // codec must never conceal another worker's read or write failure.
+    public static async Task CompleteAllAsync(IEnumerable<Task> jobs)
+    {
+        var all = Task.WhenAll(jobs);
+        try { await all; }
+        catch (Exception ex) when (ex is ProjectRemuxIncompatibleException or InvalidDataException)
+        {
+            if (all.Exception!.InnerExceptions.Any(e =>
+                e is not (ProjectRemuxIncompatibleException or InvalidDataException)))
+                throw new IOException("A parallel export operation failed.", all.Exception);
+            throw;
+        }
+    }
+
     public const int MaximumFrameBytes = 64 * 1024 * 1024;
     public const int MaximumDiagnosticBytes = 1024 * 1024;
     public long SourcePts { get; }

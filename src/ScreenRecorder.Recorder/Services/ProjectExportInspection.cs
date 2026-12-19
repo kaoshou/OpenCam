@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using ScreenRecorder.Core.Projects;
-using ScreenRecorder.Infrastructure.Projects;
 using ScreenRecorder.Media.Projects;
-using Serilog;
 
 namespace ScreenRecorder.Recorder.Services;
 
@@ -10,7 +8,6 @@ public sealed partial class ProjectFfmpegExporter
 {
     private readonly record struct Inspection(string Hash, long Size, long? Start, long? End);
     private readonly Dictionary<Inspection, ProjectSourceEvidence> _inspections = new();
-    private CancellationTokenSource? _warming;
 
     // Called only after validating a bound handle against the durable SHA-256.
     // Cache only packet summaries for this exporter, never paths or open files.
@@ -53,7 +50,7 @@ public sealed partial class ProjectFfmpegExporter
         var groups = plan.Clips.Select((clip, i) => (clip, i))
             .GroupBy(p => (p.clip.Source.Sha256, p.clip.Source.FileSize)).ToArray();
         var workers = new List<IProjectStreamingMediaProcess> { streaming };
-        int limit = Math.Min(groups.Length, Math.Clamp(Environment.ProcessorCount / 2, 1, 3));
+        int limit = Math.Min(groups.Length, Environment.ProcessorCount >= 4 ? 3 : 1);
         if (process is IProjectMediaWorkerFactory factory)
             while (workers.Count < limit && factory.CreateWorker() is IProjectStreamingMediaProcess worker
                 && !workers.Any(w => ReferenceEquals(w, worker)))
@@ -100,43 +97,5 @@ public sealed partial class ProjectFfmpegExporter
         ct.ThrowIfCancellationRequested();
         if (incompatible is not null) throw incompatible;
         return ordered.ToList();
-    }
-
-    internal void CancelInspection()
-    {
-        var pending = Interlocked.Exchange(ref _warming, null);
-        if (pending is null) return;
-        pending.Cancel();
-        pending.Dispose();
-    }
-
-    internal Task InspectWhilePausedAsync(IProjectHandle owner, ProjectSource source)
-    {
-        CancelInspection();
-        if (process is not IProjectMediaWorkerFactory factory) return Task.CompletedTask;
-        _warming = new CancellationTokenSource();
-        var token = _warming.Token;
-        return InspectAsync();
-
-        async Task InspectAsync()
-        {
-            try
-            {
-                lock (_inspections)
-                    if (_inspections.ContainsKey(new(source.Sha256, source.FileSize, null, null))) return;
-                // Bind under project ownership. No project access after the first await.
-                using var file = ProjectPathPolicy.OpenSource(owner, source.RelativePath);
-                await Task.Delay(500, token).ConfigureAwait(false);
-                if (factory.CreateWorker() is not IProjectStreamingMediaProcess worker) return;
-                await ValidateSource(file, source, token);
-                await InspectSourceAsync(worker, file, source, [], token);
-                Log.Debug("Paused segment inspection completed");
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception ex)
-            {
-                Log.Debug(ex, "Optional paused segment inspection skipped. Export will inspect the source.");
-            }
-        }
     }
 }

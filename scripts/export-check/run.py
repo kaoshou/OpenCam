@@ -152,4 +152,16 @@ if __name__=='__main__':
     for i,tool in enumerate(sys.argv[1:]):
         print('Run',i,tool,flush=True)
         export('run'+str(i),tool)
-    for i in range(1,len(sys.argv)):verify('run'+str(i-1))
+    matched=[]
+    for i in range(1,len(sys.argv)):
+        label='run'+str(i-1)
+        verify(label)
+        log=Path(label+'.log').read_text(encoding='utf8')
+        output=Path(re.search('RESULT=(.*)',log)[1])
+        fingerprint=hashlib.sha256()
+        proc=sp.Popen(['ffprobe','-v','error','-select_streams','a:0','-show_packets','-show_entries','packet=pts,dts,duration,data_hash','-show_data_hash','sha256','-of','compact=p=0',output],stdout=sp.PIPE)
+        for row in proc.stdout:fingerprint.update(row)
+        assert proc.wait()==0
+        matched.append(fingerprint.hexdigest())
+        print(label,'AAC timing and payload fingerprint',matched[-1],flush=True)
+    assert len(set(matched))==1

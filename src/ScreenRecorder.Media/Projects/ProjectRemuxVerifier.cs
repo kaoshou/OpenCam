@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Security.Cryptography;
+using ScreenRecorder.Core.Projects;
 
 namespace ScreenRecorder.Media.Projects;
 
@@ -9,7 +10,8 @@ public static class ProjectRemuxVerifier
 {
     public static async Task VerifyAsync(IProjectMediaProcess process, IProjectStreamingMediaProcess streaming,
         FileStream output, IReadOnlyList<ProjectSourceEvidence> expected, bool audioConverted, CancellationToken ct,
-        long? normalizedAudioSamples = null, ProjectSmartJoin? join = null, bool verifyVideo = false)
+        long? normalizedAudioSamples = null, ProjectSmartJoin? join = null, bool verifyVideo = false,
+        Func<FileStream>? openCheckpointReader = null)
     {
         if (expected.Count is < 1 or > 128) throw new ArgumentException("Expected source count exceeds limit.");
         if (normalizedAudioSamples is <= 0 || (normalizedAudioSamples is not null && !audioConverted))
@@ -130,8 +132,36 @@ public static class ProjectRemuxVerifier
             offset += e.Video.EndSeconds - e.Video.StartSeconds;
         }
         // Bounded decode checkpoints at both sides of every join.
-        foreach (var pts in checkpoints.Distinct())
-            await process.RunAsync(ProjectMediaJob.ExtractFrame(pts, result.TimeBase, 64, 36), [output], null, ct);
+        // Limit concurrent decoder memory for large displays.
+        await DecodeCheckpointsAsync(process, output, checkpoints.Distinct().ToArray(), result.TimeBase,
+            (long)result.Width * result.Height <= 1920 * 1080 ? openCheckpointReader : null, ct);
+    }
+
+    internal static async Task DecodeCheckpointsAsync(IProjectMediaProcess process, FileStream output, long[] points,
+        ProjectRational timeBase, Func<FileStream>? openCheckpointReader, CancellationToken ct)
+    {
+        async Task ReadFrames(IProjectMediaProcess decoder, FileStream source, int from, int end)
+        {
+            for (int i = from; i < end; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                await decoder.RunAsync(ProjectMediaJob.ExtractFrame(points[i], timeBase, 64, 36), [source], null, ct);
+            }
+        }
+
+        ct.ThrowIfCancellationRequested();
+        if (openCheckpointReader is null || points.Length < 8 || process is not IProjectMediaWorkerFactory factory ||
+            factory.CreateWorker() is not { } other || ReferenceEquals(process, other))
+        {
+            await ReadFrames(process, output, 0, points.Length);
+            return;
+        }
+        // The packet scan has finished. Each decoder gets an independent
+        // seek position on the same verified file, with one contiguous range.
+        await using var extra = openCheckpointReader();
+        var middle = points.Length / 2;
+        await ProjectMediaJob.CompleteAllAsync([ReadFrames(process, output, 0, middle),
+            ReadFrames(other, extra, middle, points.Length)]);
     }
 
     private static void CheckRange(PacketRange range, ProjectStreamEvidence stream, double start, double end, double tolerance)

@@ -41,7 +41,8 @@ public static class ProjectPacketInspector
         var windows = ranges.Select(_ => new PacketSummary()).ToArray();
         var streams = new Dictionary<int, Dictionary<string, string>>();
         double formatStart = 0;
-        var line = new StringBuilder();
+        var line = new char[512];
+        int used = 0;
         using var reader = new StreamReader(stream, Encoding.UTF8, false, 4096, leaveOpen: true);
         var buffer = new char[4096];
         int count;
@@ -51,14 +52,15 @@ public static class ProjectPacketInspector
                 for (var i = 0; i < count; i++)
                 {
                     var character = buffer[i];
-                    if (character == '\n') { ReadLine(line.ToString()); line.Clear(); }
+                    if (character == '\n') { ReadLine(line.AsSpan(0, used)); used = 0; }
                     else if (character != '\r')
                     {
-                        if (line.Length >= 65536) throw new InvalidDataException("Probe line exceeded limit.");
-                        line.Append(character);
+                        if (used >= 65536) throw new InvalidDataException("Probe line exceeded limit.");
+                        if (used == line.Length) Array.Resize(ref line, used * 2);
+                        line[used++] = character;
                     }
                 }
-            if (line.Length > 0) ReadLine(line.ToString());
+            if (used > 0) ReadLine(line.AsSpan(0, used));
             var videos = streams.Where(p => p.Value.GetValueOrDefault("codec_type") == "video").ToArray();
             var audios = streams.Where(p => p.Value.GetValueOrDefault("codec_type") == "audio").ToArray();
             if (videos.Length != 1 || audios.Length > 1 || streams.Count != videos.Length + audios.Length)
@@ -95,11 +97,16 @@ public static class ProjectPacketInspector
             foreach (var window in windows) window.Dispose();
         }
 
-        void ReadLine(string text)
+        void ReadLine(ReadOnlySpan<char> text)
         {
-            if (text.Length == 0) return;
-            var parts = text.Split('|');
-            if (parts[0] is not ("packet" or "stream" or "format")) return;
+            if (text.StartsWith("packet|", StringComparison.Ordinal) || text.SequenceEqual("packet"))
+            {
+                ReadPacket(text);
+                return;
+            }
+            if (text.IsEmpty) return;
+            var parts = text.ToString().Split('|');
+            if (parts[0] is not ("stream" or "format")) return;
             var values = new Dictionary<string, string>();
             foreach (var field in parts.Skip(1))
             {
@@ -116,11 +123,16 @@ public static class ProjectPacketInspector
                     !double.IsFinite(formatStart)) throw new InvalidDataException("Missing format start time.");
                 return;
             }
-            var index = checked((int)Integer(values, parts[0] == "stream" ? "index" : "stream_index"));
+            var index = checked((int)Integer(values, "index"));
             if (index is < 0 or > 15) throw new InvalidDataException("Unexpected stream index.");
-            if (parts[0] == "stream") { streams.Add(index, values); return; }
+            streams.Add(index, values);
+        }
+
+        void ReadPacket(ReadOnlySpan<char> text)
+        {
+            var packet = Packet.Parse(text, out int index, out long? duration);
             if (!packets.TryGetValue(index, out var summary)) packets.Add(index, summary = new());
-            var pts = Integer(values, "pts");
+            var pts = packet.Pts;
             if (summary.ArrivalPts is { } previousPts)
             {
                 if (pts <= previousPts) summary.IncreasingPts = false;
@@ -130,30 +142,27 @@ public static class ProjectPacketInspector
             if (summary.Pending is { } pending)
             {
                 if (!summary.IncreasingPts) throw MissingDuration();
-                Record(index, summary, pending, checked(pts - Integer(pending, "pts")));
+                Record(index, summary, pending, checked(pts - pending.Pts));
                 summary.Pending = null;
             }
-            if (!values.TryGetValue("duration", out var durationText) || durationText == "N/A")
+            if (duration is null)
             {
                 summary.InferredDuration = true;
                 if (!summary.IncreasingPts) throw MissingDuration();
-                summary.Pending = values;
+                summary.Pending = packet;
                 return;
             }
-            if (!long.TryParse(durationText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var duration) || duration <= 0)
-                throw MissingDuration();
-            Record(index, summary, values, duration);
+            Record(index, summary, packet, duration.Value);
         }
 
-        void Record(int index, PacketSummary summary, Dictionary<string, string> values, long duration)
+        void Record(int index, PacketSummary summary, Packet packet, long duration)
         {
-            var pts = Integer(values, "pts");
+            var pts = packet.Pts;
             if (index == 0 && windows.Length > 0)
             {
                 // No reordered frames, hidden preroll or partial first/last frame.
                 // Hash only the exact retained packets, not deleted material.
-                if (!summary.IncreasingPts || values.GetValueOrDefault("dts") != values["pts"] ||
-                    values.GetValueOrDefault("flags", "").Contains('C'))
+                if (!summary.IncreasingPts || !packet.MatchingDts || packet.Corrupt)
                     throw new ProjectRemuxIncompatibleException("Trim requires decoding.");
                 var retained = false;
                 for (var i = 0; i < windows.Length; i++)
@@ -164,28 +173,29 @@ public static class ProjectPacketInspector
                     var window = windows[i];
                     if (window.Count == 0 && pts != range.InPts)
                         throw new ProjectRemuxIncompatibleException("Cut does not start on a frame.");
-                    if (window.Count > 0 && !window.Key && window.Tail is null && values.GetValueOrDefault("flags", "").Contains('K'))
+                    if (window.Count > 0 && !window.Key && window.Tail is null && packet.Key)
                     {
                         window.LeadTiming = Convert.ToHexString(window.TimingHash.GetCurrentHash());
                         window.Tail = new();
                     }
-                    if (window.Tail is not null) Accumulate(window.Tail, values, pts, duration);
-                    Accumulate(window, values, pts, duration);
+                    if (window.Tail is not null) Accumulate(window.Tail, packet, duration);
+                    Accumulate(window, packet, duration);
                 }
                 if (!retained) return;
             }
-            else Accumulate(summary, values, pts, duration);
-            observeHash?.Invoke(index, values.GetValueOrDefault("data_hash", ""));
+            else Accumulate(summary, packet, duration);
+            observeHash?.Invoke(index, packet.Hash);
             observe?.Invoke(index, pts, duration);
         }
 
-        static void Accumulate(PacketSummary summary, Dictionary<string, string> values, long pts, long duration)
+        static void Accumulate(PacketSummary summary, Packet packet, long duration)
         {
+            var pts = packet.Pts;
             summary.Origin ??= pts;
             Span<byte> timestamp = stackalloc byte[8];
             System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(timestamp, checked(pts - summary.Origin.Value));
             summary.TimingHash.AppendData(timestamp);
-            if (summary.Count == 0) summary.Key = values.GetValueOrDefault("flags", "").Contains('K');
+            if (summary.Count == 0) summary.Key = packet.Key;
             if (summary.Count != 0 && summary.End != pts) summary.Continuous = false;
             summary.First = Math.Min(summary.First, pts);
             summary.End = Math.Max(summary.End, checked(pts + duration));
@@ -196,20 +206,15 @@ public static class ProjectPacketInspector
             if (summary.RegularAac)
             {
                 var frame = summary.Count - (summary.Origin == -21 ? 1 : 0);
-                var skip = values.GetValueOrDefault("side_datum/skip_samples:skip_samples") ??
-                    values.GetValueOrDefault("skip_samples");
                 // ffprobe 7 reports the pre-roll as negative media time only.
                 // Newer probes additionally identify the decoder skip samples.
                 summary.RegularAac = summary.Origin is -21 or 0 &&
                     pts == (long)Math.Round(frame * 1024m / 48) &&
-                    values.GetValueOrDefault("dts") == values["pts"] &&
-                    !values.GetValueOrDefault("flags", "").Contains('C') &&
-                    values.GetValueOrDefault("side_datum/skip_samples:discard_padding", values.GetValueOrDefault("discard_padding", "0")) == "0" &&
-                    (skip is null || skip == (pts == -21 ? "1024" : "0"));
+                    packet.MatchingDts && !packet.Corrupt && packet.ValidPadding;
             }
             summary.Count = checked(summary.Count + 1);
-            if (!AppendHash(summary.Hash, values.GetValueOrDefault("data_hash", ""))) summary.HashComplete = false;
-            if (long.TryParse(values.GetValueOrDefault("dts"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var dts))
+            if (!AppendHash(summary.Hash, packet.Hash)) summary.HashComplete = false;
+            if (packet.Dts is { } dts)
             {
                 if (summary.Dts is { } previous && dts <= previous) summary.Monotonic = false;
                 summary.Dts = dts;
@@ -279,6 +284,56 @@ public static class ProjectPacketInspector
     private static long Integer(Dictionary<string, string> fields, string name)
         => fields.TryGetValue(name, out var text) && long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result)
             ? result : throw new InvalidDataException($"Missing packet {name}.");
+    // A packet can be deferred until its successor supplies the missing
+    // duration. Keep only parsed values and an owned hash across buffer reads.
+    private readonly record struct Packet(long Pts, long? Dts, bool MatchingDts, bool Key, bool Corrupt,
+        bool ValidPadding, string Hash)
+    {
+        public static Packet Parse(ReadOnlySpan<char> line, out int index, out long? duration)
+        {
+            ReadOnlySpan<char> stream = default, pts = default, dts = default, flags = default, hash = default;
+            ReadOnlySpan<char> length = "N/A";
+            string? skip = null, sideSkip = null, discard = null, sideDiscard = null;
+            var fields = line.Split('|');
+            while (fields.MoveNext())
+            {
+                var field = line[fields.Current];
+                var eq = field.IndexOf('=');
+                if (eq < 0) continue;
+                var value = field[(eq + 1)..];
+                switch (field[..eq])
+                {
+                    case "stream_index": stream = value; break;
+                    case "pts": pts = value; break;
+                    case "dts": dts = value; break;
+                    case "duration": length = value; break;
+                    case "flags": flags = value; break;
+                    case "data_hash": hash = value; break;
+                    case "skip_samples": skip = value.ToString(); break;
+                    case "discard_padding": discard = value.ToString(); break;
+                    case "side_datum/skip_samples:skip_samples": sideSkip = value.ToString(); break;
+                    case "side_datum/skip_samples:discard_padding": sideDiscard = value.ToString(); break;
+                }
+            }
+            if (!int.TryParse(stream, NumberStyles.Integer, CultureInfo.InvariantCulture, out index) || index is < 0 or > 15)
+                throw new InvalidDataException("Unexpected stream index.");
+            if (!long.TryParse(pts, NumberStyles.Integer, CultureInfo.InvariantCulture, out var start))
+                throw new InvalidDataException("Missing packet pts.");
+            duration = null;
+            if (!length.SequenceEqual("N/A"))
+            {
+                if (!long.TryParse(length, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) || n <= 0)
+                    throw MissingDuration();
+                duration = n;
+            }
+            var padding = (sideDiscard ?? discard ?? "0") == "0" &&
+                ((sideSkip ?? skip) is not { } samples || samples == (start == -21 ? "1024" : "0"));
+            long? decode = long.TryParse(dts, NumberStyles.Integer, CultureInfo.InvariantCulture, out var timestamp)
+                ? timestamp : null;
+            return new(start, decode, pts.SequenceEqual(dts), flags.Contains('K'), flags.Contains('C'), padding, hash.ToString());
+        }
+    }
+
     private sealed class PacketSummary : IDisposable
     {
         public void Dispose() { Hash.Dispose(); TimingHash.Dispose(); Tail?.Dispose(); }
@@ -287,7 +342,7 @@ public static class ProjectPacketInspector
         public readonly IncrementalHash Hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         public readonly IncrementalHash TimingHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         public long? Origin;
-        public Dictionary<string, string>? Pending;
+        public Packet? Pending;
         public long? ArrivalPts;
         public long LastInterval;
         public bool InferredDuration, IncreasingPts = true;
