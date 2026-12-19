@@ -1,12 +1,14 @@
 name: OpenCam Windows long timeline scrub verification
 on:
   push:
-    branches: [codex/export-windows-20261219]
+    branches: [codex/editor-perf-20261219]
 permissions:
   contents: read
 jobs:
   export:
     runs-on: windows-2022
+    env:
+      PYTHONUTF8: "1"
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -27,20 +29,26 @@ jobs:
           if (!$tools) { throw 'Missing tools' }
           $tools.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           Get-CimInstance Win32_Processor | Format-Table Name,NumberOfLogicalProcessors
-      - name: Compare 100 forward and reverse seeks before mouse release, verify 360p to 720p
+      - name: Measure one hour timeline on the same runner before and after
         shell: pwsh
         run: |
-          ffmpeg -version
-          python scripts/export-check/seek.py
-          if ($LASTEXITCODE) { throw 'Fixture failed' }
-          $files = @('src/ScreenRecorder.UI/Projects/ProjectWorkspacePreview.cs', 'src/ScreenRecorder.UI/Projects/ProjectWorkspaceTimeline.cs')
-          foreach ($ref in @('f3a5f7f63fdbcfc69a046c999877cc68f4701ee3','HEAD')) {
-            Write-Host "Target $ref"
-            git restore --source=$ref --worktree -- $files
-            if ($LASTEXITCODE) { throw 'Missing comparison source' }
-            dotnet test tests/ScreenRecorder.Media.Tests -c Release --filter 'FullyQualifiedName~ProjectFrame_DecodesLiveScrubPixels' --logger 'console;verbosity=detailed' | Tee-Object -FilePath "$ref.log"
-            if ($LASTEXITCODE) { throw 'Scrub tests failed' }
-            $results = Select-String -Path "$ref.log" -Pattern 'DRAG reverse='
-            if ($results.Count -ne 2) { throw 'Expected forward and reverse' }
-            if ($ref -eq 'HEAD' -and ($results.Line -match 'displayed=0 ')) { throw 'Missing live previews' }
+          python scripts/export-check/fixture.py
+          if ($LASTEXITCODE) { throw 'Missing fixture' }
+          $env:OC_LONG_SOURCE = (Resolve-Path lesson.mkv).Path
+          git archive --format=zip --output=baseline.zip 20c4cbb64acd3823922493fa25de8d7c3bbb10f6
+          if ($LASTEXITCODE) { throw 'Missing baseline' }
+          Expand-Archive baseline.zip baseline
+          foreach ($root in @('baseline','.')) {
+            Write-Host "Target $root"
+            python scripts/export-check/writebench.py $root
+            if ($LASTEXITCODE) { throw 'Cannot set up measurement' }
+            dotnet test "$root/tests/ScreenRecorder.Media.Tests" -c Release -m:1 /nodeReuse:false --filter 'FullyQualifiedName~LongEditorScrubMeasurement' --logger 'console;verbosity=detailed' | Tee-Object "$root/drag.log"
+            if ($LASTEXITCODE) { throw 'Measurement failed' }
+            $results = Select-String -Path "$root/drag.log" -Pattern 'DRAG .* steps='
+            if ($results.Count -ne 5 -or ($results.Line -match 'displayed=0 ')) { throw 'Missing previews' }
           }
+      - name: Preview, resume, export and original integrity regression checks
+        shell: pwsh
+        run: |
+          dotnet test tests/ScreenRecorder.Media.Tests -c Release --no-build --filter 'FullyQualifiedName~ProjectFrame_|FullyQualifiedName~ProjectPreviewPresenterTests|FullyQualifiedName~ProjectScrub|FullyQualifiedName~ScrubSession|FullyQualifiedName~ProjectWaveform|FullyQualifiedName~ProjectPointerPreview|FullyQualifiedName~ProjectFrameCache|FullyQualifiedName~ProjectExportProgressTests|FullyQualifiedName~SmartJoinChecksDecodedAudioAndProtectsSources|FullyQualifiedName~PacketHashesComparePayload|FullyQualifiedName~RecordingEncoderLifecycleTests.Project|FullyQualifiedName~ProjectPreviewDecoder|FullyQualifiedName~ProjectPlayback' --logger 'console;verbosity=normal'
+          if ($LASTEXITCODE) { throw 'Regression check failed' }
