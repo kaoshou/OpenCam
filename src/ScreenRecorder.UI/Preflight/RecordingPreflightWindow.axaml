@@ -12,12 +12,35 @@
     <Style Selector="Button.primary /template/ ContentPresenter"><Setter Property="Background" Value="#2563EB"/><Setter Property="Foreground" Value="White"/></Style>
     <Style Selector="TextBlock"><Setter Property="Foreground" Value="#334155"/></Style>
   </Window.Styles>
-  <Grid RowDefinitions="Auto,*,Auto">
-    <StackPanel Margin="20,16,20,12" Spacing="6">
+  <!-- Reserve space for the actions before measuring long, scrollable status text. -->
+  <DockPanel LastChildFill="True">
+    <StackPanel DockPanel.Dock="Top" Margin="20,16,20,12" Spacing="6">
       <TextBlock x:Name="Heading" FontSize="23" FontWeight="SemiBold" Foreground="#0F172A"/>
       <TextBlock x:Name="Privacy" TextWrapping="Wrap" Foreground="#64748B" FontSize="12"/>
     </StackPanel>
-    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+    <Border DockPanel.Dock="Bottom" TabIndex="1" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Background="White" Padding="20,12">
+      <StackPanel Spacing="8">
+        <Border x:Name="SilenceArea" Background="#FFFBEB" CornerRadius="8" Padding="12,7" IsVisible="False">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="SilenceNotice" Foreground="#92400E" FontSize="12" TextWrapping="Wrap"
+                       VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+            <Button Grid.Column="1" Margin="10,0,0,0" x:Name="InspectAudio" Click="OnInspectAudio"
+                    Padding="10,5" Foreground="#78350F" BorderBrush="#FCD34D"/>
+          </Grid>
+        </Border>
+        <WrapPanel x:Name="AudioActions" Orientation="Horizontal">
+          <Button x:Name="TrialButton" Margin="0,0,6,4" IsEnabled="{Binding CanTrial}" Click="OnTrial"/>
+          <Button x:Name="ReplayButton" Margin="0,0,6,4" IsEnabled="{Binding CanReplay}" Click="OnReplay"/>
+          <Button x:Name="StopReplayButton" Margin="0,0,6,4" Click="OnStopReplay"/>
+          <Button x:Name="RecheckButton" Margin="0,0,6,4" Click="OnRecheck"/>
+        </WrapPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button x:Name="CancelButton" Click="OnCancel"/>
+          <Button x:Name="StartButton" Classes="primary" IsEnabled="{Binding CanStart}" Click="OnStart"/>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+    <ScrollViewer TabIndex="0" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="20,0,20,12" Spacing="10">
         <Grid x:Name="AudioCards" ColumnDefinitions="*,12,*">
           <Border Background="White" CornerRadius="10" Padding="14" BorderBrush="#E2E8F0" BorderThickness="1">
@@ -66,27 +89,5 @@
         </Border>
       </StackPanel>
     </ScrollViewer>
-    <Border Grid.Row="2" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Background="White" Padding="20,12">
-      <StackPanel Spacing="8">
-        <Border x:Name="SilenceArea" Background="#FFFBEB" CornerRadius="8" Padding="12,7" IsVisible="False">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock x:Name="SilenceNotice" Foreground="#92400E" FontSize="12" TextWrapping="Wrap"
-                       VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
-            <Button Grid.Column="1" Margin="10,0,0,0" x:Name="InspectAudio" Click="OnInspectAudio"
-                    Padding="10,5" Foreground="#78350F" BorderBrush="#FCD34D"/>
-          </Grid>
-        </Border>
-        <WrapPanel x:Name="AudioActions" Orientation="Horizontal">
-          <Button x:Name="TrialButton" Margin="0,0,6,4" IsEnabled="{Binding CanTrial}" Click="OnTrial"/>
-          <Button x:Name="ReplayButton" Margin="0,0,6,4" IsEnabled="{Binding CanReplay}" Click="OnReplay"/>
-          <Button x:Name="StopReplayButton" Margin="0,0,6,4" Click="OnStopReplay"/>
-          <Button x:Name="RecheckButton" Margin="0,0,6,4" Click="OnRecheck"/>
-        </WrapPanel>
-        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-          <Button x:Name="CancelButton" Click="OnCancel"/>
-          <Button x:Name="StartButton" Classes="primary" IsEnabled="{Binding CanStart}" Click="OnStart"/>
-        </StackPanel>
-      </StackPanel>
-    </Border>
-  </Grid>
+  </DockPanel>
 </Window>

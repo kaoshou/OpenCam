@@ -32,7 +32,9 @@ public class AudioPreflightUiTests
     [Avalonia.Headless.XUnit.AvaloniaTheory]
     [InlineData(AppLanguage.ZhTw)]
     [InlineData(AppLanguage.EnUs)]
-    public async Task NoFrameRequestsAndStatusAreaShowsEveryPhaseInBothLanguages(AppLanguage language)
+    [InlineData(AppLanguage.ZhCn)]
+    [InlineData(AppLanguage.JaJp)]
+    public async Task NoFrameRequestsAndStatusAreaShowsEveryPhaseInAllLanguages(AppLanguage language)
     {
         var strings = LanguageManager.Instance;
         var previous = strings.CurrentLanguage;
@@ -75,10 +77,15 @@ public class AudioPreflightUiTests
                     window.FindControl<ProgressBar>("TrialProgress")!.IsVisible);
             }
             Assert.Equal(0, frames);
-            window.Width = window.MinWidth; window.Height = window.MinHeight;
+            // Send the client resize event explicitly. Setting Width/Height alone does not
+            // reliably change the client area on the headless window backend.
+            var minimum = new Size(window.MinWidth, window.MinHeight);
+            typeof(Window).GetMethod("HandleResized", System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic)!.Invoke(window, [minimum, WindowResizeReason.User]);
             message.Text = string.Join(" ", Enumerable.Repeat(strings["PreflightFailed"], 12));
             window.UpdateLayout();
-            foreach (var name in new[] { "StartButton", "CancelButton" })
+            Assert.Equal(minimum, window.ClientSize);
+            foreach (var name in new[] { "StartButton", "CancelButton", "TrialButton", "RecheckButton" })
             {
                 var button = window.FindControl<Button>(name)!;
                 Assert.True(button.IsVisible);
