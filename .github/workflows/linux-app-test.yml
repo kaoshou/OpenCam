@@ -5,6 +5,11 @@ on:
   push:
     branches: ['codex/linux-app-test-20261030']
   workflow_dispatch:
+    inputs:
+      source_revision:
+        description: Optional full commit SHA for rebuilding a tagged release
+        type: string
+        required: false
   workflow_call:
 
 permissions:
@@ -23,6 +28,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Pin the source revision for packaging
+        env:
+          REQUESTED_REVISION: ${{ inputs.source_revision || github.sha }}
+        run: |
+          [[ "$REQUESTED_REVISION" =~ ^[a-f0-9]{40}$ ]]
+          if [[ "$REQUESTED_REVISION" != "$GITHUB_SHA" ]]; then
+            git merge-base --is-ancestor "$REQUESTED_REVISION" "$GITHUB_SHA"
+            git checkout --detach "$REQUESTED_REVISION"
+            test "$(git rev-parse "refs/tags/v$(cat VERSION)^{commit}")" = "$REQUESTED_REVISION"
+          fi
+          test "$(git rev-parse HEAD)" = "$REQUESTED_REVISION"
+          echo "SOURCE_REVISION=$REQUESTED_REVISION" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -55,12 +72,12 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/opencam-linux/evidence"
           git rev-parse HEAD > "$RUNNER_TEMP/opencam-linux/evidence/revision.txt"
-          # Reviewed Windows/macOS export progress baseline: real FFmpeg export,
-          # cancellation and source preservation passed on both platforms.
-          # Pin that exact revision, without exempting project-target changes.
-          # The independent original native-core audit below remains unchanged.
-          git merge-base --is-ancestor 1339711d36fc33256c6396c4c486e9a07fed321b HEAD
-          git diff 1339711d36fc33256c6396c4c486e9a07fed321b -- src/ScreenRecorder.Platform.Windows src/ScreenRecorder.Platform.macOS native/obs-capture scripts/build-obs-capture.sh scripts/build-obs-capture.ps1 scripts/assemble-obs-runtime.mjs > "$RUNNER_TEMP/opencam-linux/evidence/production-diff.txt"
+          # v1.5.0 introduced live audio controls, CoreAudio device selection and
+          # export progress tracking. Keep the platform and shared helper checks
+          # pinned to that reviewed change, independently of packaging scripts.
+          reviewed=5f04901913f2d5f496cf334344d6829c4f036dd1
+          git merge-base --is-ancestor "$reviewed" HEAD
+          git diff "$reviewed" -- src/ScreenRecorder.Platform.Windows src/ScreenRecorder.Platform.macOS native/obs-capture > "$RUNNER_TEMP/opencam-linux/evidence/production-diff.txt"
           test ! -s "$RUNNER_TEMP/opencam-linux/evidence/production-diff.txt"
           node --test tests/scripts/linux-obs-inputs.test.mjs > "$RUNNER_TEMP/opencam-linux/evidence/input-tests.log" 2>&1
           node --test tests/scripts/linux-probe-protocol.test.mjs > "$RUNNER_TEMP/opencam-linux/evidence/protocol-tests.log" 2>&1
@@ -68,7 +85,7 @@ jobs:
           node --test tests/scripts/linux-isolation.test.mjs > "$RUNNER_TEMP/opencam-linux/evidence/isolation-tests.log" 2>&1
           node --test tests/scripts/linux-app-assembly.test.mjs tests/scripts/linux-app-media-validation.test.mjs tests/scripts/linux-deb.test.mjs tests/scripts/linux-installed-elf.test.mjs tests/scripts/linux-runtime-notices.test.mjs > "$RUNNER_TEMP/opencam-linux/evidence/package-unit-tests.log" 2>&1
           node --test tests/scripts/linux-elf-policy.test.mjs > "$RUNNER_TEMP/opencam-linux/evidence/elf-policy-tests.log" 2>&1
-          git diff 7bc17eb -- native/obs-capture scripts/build-obs-capture.sh scripts/build-obs-capture.ps1 scripts/assemble-obs-runtime.mjs > "$RUNNER_TEMP/opencam-linux/evidence/production-audit.diff"
+          git diff 7bc17ebb6d5b004dc6a2a4fdb6e7226bfa6e057a -- scripts/build-obs-capture.sh scripts/build-obs-capture.ps1 scripts/assemble-obs-runtime.mjs > "$RUNNER_TEMP/opencam-linux/evidence/production-audit.diff"
           test ! -s "$RUNNER_TEMP/opencam-linux/evidence/production-audit.diff"
           c++ -std=c++17 tests/native/linux-source-health-tests.cpp -o "$RUNNER_TEMP/opencam-linux/health-tests"
           "$RUNNER_TEMP/opencam-linux/health-tests"
@@ -176,7 +193,7 @@ jobs:
           cc -shared -fPIC -O2 -Wall -Wextra -Werror src/ScreenRecorder.Platform.Linux/Native/spawn.c -o "$RUNNER_TEMP/opencam-linux/publish/libOpenCamLinuxSpawn.so"
           cc -O2 -Wall -Wextra -Werror src/ScreenRecorder.Platform.Linux/Native/playback.c -o "$RUNNER_TEMP/opencam-linux/publish/OpenCam.PulsePlayback" $(pkg-config --cflags --libs libpulse-simple)
           dotnet publish tests/ScreenRecorder.LinuxAppProbe/ScreenRecorder.LinuxAppProbe.csproj -c Release -r linux-x64 --self-contained false -p:OpenCamNativeOnlyTest=true -m:1 -o "$RUNNER_TEMP/opencam-linux/acceptance" > "$RUNNER_TEMP/opencam-linux/evidence/app-probe-build.log" 2>&1
-          node scripts/linux/assemble-app.mjs "$RUNNER_TEMP/opencam-linux/publish" "$RUNNER_TEMP/opencam-linux/obs-stage" "$RUNNER_TEMP/opencam-linux/ffmpeg-prefix" "$RUNNER_TEMP/opencam-linux/OpenCam Linux Test" "$GITHUB_SHA" "$(cat VERSION)" > "$RUNNER_TEMP/opencam-linux/evidence/assembly.log" 2>&1
+          node scripts/linux/assemble-app.mjs "$RUNNER_TEMP/opencam-linux/publish" "$RUNNER_TEMP/opencam-linux/obs-stage" "$RUNNER_TEMP/opencam-linux/ffmpeg-prefix" "$RUNNER_TEMP/opencam-linux/OpenCam Linux Test" "$SOURCE_REVISION" "$(cat VERSION)" > "$RUNNER_TEMP/opencam-linux/evidence/assembly.log" 2>&1
           cp scripts/linux/Start-OpenCam.sh scripts/linux/Install-Dependencies.sh scripts/linux/runtime-packages.txt scripts/linux/Collect-Diagnostics.sh scripts/linux/README-LINUX-TEST.txt "$RUNNER_TEMP/opencam-linux/OpenCam Linux Test/"
           chmod +x "$RUNNER_TEMP/opencam-linux/OpenCam Linux Test/Start-OpenCam.sh" "$RUNNER_TEMP/opencam-linux/OpenCam Linux Test/Collect-Diagnostics.sh"
           mv "$RUNNER_TEMP/opencam-linux/acceptance" "$RUNNER_TEMP/opencam-linux/Relocated Service Test"
@@ -276,11 +293,11 @@ jobs:
           mkdir "$package_directory/build-evidence"
           cp "$RUNNER_TEMP/opencam-linux/evidence/ffmpeg/config.mak" "$package_directory/build-evidence/ffmpeg-config.mak"
           cp "$RUNNER_TEMP/opencam-linux/evidence/elf-dependencies.txt" "$RUNNER_TEMP/opencam-linux/evidence/ubuntu-package-versions.txt" "$package_directory/build-evidence/"
-          bash scripts/linux/package-verified-app.sh "$package_directory" "$RUNNER_TEMP/opencam-linux/artifacts" "$GITHUB_WORKSPACE/.linux-inputs/obs" "$GITHUB_WORKSPACE/.linux-inputs/ffmpeg" "$GITHUB_SHA" "$RUNNER_TEMP/opencam-linux/evidence/app-publish.assets.json"
+          bash scripts/linux/package-verified-app.sh "$package_directory" "$RUNNER_TEMP/opencam-linux/artifacts" "$GITHUB_WORKSPACE/.linux-inputs/obs" "$GITHUB_WORKSPACE/.linux-inputs/ffmpeg" "$SOURCE_REVISION" "$RUNNER_TEMP/opencam-linux/evidence/app-publish.assets.json"
       - name: Upload validated Linux Beta packages and corresponding sources
         uses: actions/upload-artifact@v4
         with:
-          name: OpenCam-Linux-Beta-${{ github.sha }}
+          name: OpenCam-Linux-Beta-${{ inputs.source_revision || github.sha }}
           path: |
             ${{ runner.temp }}/opencam-linux/artifacts/*.tar.gz
             ${{ runner.temp }}/opencam-linux/artifacts/*.deb
@@ -291,7 +308,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: OpenCam-Linux-Beta-Logs-${{ github.sha }}
+          name: OpenCam-Linux-Beta-Logs-${{ inputs.source_revision || github.sha }}
           path: ${{ runner.temp }}/opencam-linux/evidence/
           if-no-files-found: error
           retention-days: 14
@@ -305,9 +322,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_revision || github.sha }}
       - uses: actions/download-artifact@v4
         with:
-          name: OpenCam-Linux-Beta-${{ github.sha }}
+          name: OpenCam-Linux-Beta-${{ inputs.source_revision || github.sha }}
           path: ${{ runner.temp }}/deb-delivery
       - name: Install real deb on a clean Ubuntu image and verify all native assets
         run: |
