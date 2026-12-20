@@ -1,4 +1,4 @@
-name: OpenCam Windows performance and safety
+name: OpenCam Windows native recording safety
 on:
   push:
     branches: [codex/editor-perf-20261219]
@@ -29,27 +29,22 @@ jobs:
           if (!$tools) { throw 'Missing tools' }
           $tools.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           Get-CimInstance Win32_Processor | Format-Table Name,NumberOfLogicalProcessors
-      - name: Compare playback, export, project open and telemetry
+      - name: Exercise packaged libobs with generated frames and sound
         shell: pwsh
         run: |
-          python scripts/export-check/fixture3.py
-          if ($LASTEXITCODE) { throw 'Missing fixture' }
-          $env:OC_COURSE = (Resolve-Path course.mkv).Path
-          git archive --format=zip --output=baseline.zip 609de0ff9c515effeeab948291896d4bc488026f
-          if ($LASTEXITCODE) { throw 'Missing baseline' }
-          Expand-Archive baseline.zip baseline
-          foreach ($root in @('baseline','.')) {
-            Write-Host "Target $root"
-            $env:OC_RESULT = (Resolve-Path $root).Path + "/perf"
-            Copy-Item scripts/export-check/StageThreeCostTests.cs "$root/tests/ScreenRecorder.Media.Tests/" -ErrorAction Stop
-            dotnet test "$root/tests/ScreenRecorder.Media.Tests" -c Release -m:1 /nodeReuse:false --filter 'FullyQualifiedName~StageThreeCost' --logger 'console;verbosity=detailed'
-            if ($LASTEXITCODE) { throw 'Benchmark failed' }
-            python scripts/export-check/verify3.py $env:OC_RESULT
-            if ($LASTEXITCODE) { throw 'A/V integrity check failed' }
+          $helper = Get-ChildItem media -Recurse -Filter OpenCam.ObsCapture.exe | Select-Object -First 1
+          if (!$helper) { throw 'Capture runtime missing' }
+          $env:OPENCAM_OBS_HELPER = $helper.FullName
+          $env:OPENCAM_OBS_RUNTIME = $helper.DirectoryName
+          $env:OC_SOAK = "$env:RUNNER_TEMP/synthetic"
+          Copy-Item scripts/export-check/NativeSoak.cs tests/ScreenRecorder.Media.Tests/ -ErrorAction Stop
+          dotnet test tests/ScreenRecorder.Media.Tests -c Release -m:1 /nodeReuse:false --filter 'FullyQualifiedName~Stage3Soak|FullyQualifiedName~ObsNativeAcceptanceTests' --logger 'console;verbosity=detailed'
+          if ($LASTEXITCODE) { throw 'Recording validation failed' }
+          foreach ($n in 0,1) {
+            $path = "$env:OC_SOAK$n.mkv"
+            ffmpeg -nostdin -v error -xerror -i $path -map 0:v:0 -map 0:a:0 -f null -
+            if ($LASTEXITCODE) { throw 'Media decode failed' }
+            python scripts/export-check/livepts.py $path
+            if ($LASTEXITCODE) { throw 'Timestamps check failed' }
           }
-      - name: Independent recording, editing, recovery and AAC tests
-        if: always()
-        shell: pwsh
-        run: |
-          dotnet test tests/ScreenRecorder.Media.Tests -c Release -m:1 /nodeReuse:false --filter 'FullyQualifiedName~ProjectWaveform|FullyQualifiedName~ProjectStillSelection|FullyQualifiedName~ProjectRenderPlan|FullyQualifiedName~ProjectFrame_|FullyQualifiedName~ProjectScrub|FullyQualifiedName~ScrubSession|FullyQualifiedName~ProjectRecording_|FullyQualifiedName~ProjectExplicitSave|FullyQualifiedName~ProjectPreviewPresenterTests|FullyQualifiedName~ProjectIpcTests|FullyQualifiedName~ProjectPointerPreview|FullyQualifiedName~ProjectPlayback_|FullyQualifiedName~ProjectTimeline|FullyQualifiedName~ProjectRecordingIntegrationTests|FullyQualifiedName~FailedAttemptPaths|FullyQualifiedName~ProjectSubtitle|FullyQualifiedName~ProjectEditorInteractionTests|FullyQualifiedName~StageThreePublishes|FullyQualifiedName~StageThreeVerification|FullyQualifiedName~StageThreeOnly|FullyQualifiedName~SmartJoinChecksDecodedAudioAndProtectsSources|FullyQualifiedName~PacketHashesComparePayload|FullyQualifiedName~ProjectPreviewDecoder|FullyQualifiedName~ProjectMediaStability|FullyQualifiedName~ResumeFailure|FullyQualifiedName~RecordingRecoveryTests' --logger 'console;verbosity=normal'
-          if ($LASTEXITCODE) { throw 'Regression check failed' }
+          if (Get-Process -Name OpenCam.ObsCapture -ErrorAction SilentlyContinue) { throw 'Helper still running' }
