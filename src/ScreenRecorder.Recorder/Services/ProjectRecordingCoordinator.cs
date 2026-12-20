@@ -58,6 +58,7 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
     public RecordingProject? Current => _history?.Current ?? _handle?.Current;
     public bool CanUndo => _history?.CanUndo == true;
     public bool CanRedo => _history?.CanRedo == true;
+    internal RecordingProject? SavedSnapshot => _handle?.Current;
     public long SavedRevision => _handle?.Current.Revision ?? 0;
     public bool IsDirty => _handle is not null && Current is not null && new ProjectEditSaveState(_handle.Current).IsDirty(Current);
     public bool NeedsRecoveryConfirmation => _handle?.NeedsRecoveryConfirmation == true;
@@ -78,6 +79,16 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
         finally { _gate.Release(); }
     }
 
+    private void ClearMediaIndex()
+    {
+        _mediaSnapshot = null;
+        _mediaSources = null;
+        _mediaLeaves = null;
+    }
+    private RecordingProject? _mediaSnapshot;
+    private Dictionary<Guid, ProjectClip>? _mediaLeaves;
+    private Dictionary<Guid, ProjectSource>? _mediaSources;
+
     internal async Task<ProjectMediaLease> OpenMediaSourceAsync(Guid projectId, long revision,
         Guid clipId, CancellationToken ct)
     {
@@ -88,9 +99,17 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
             if (_handle is null || current?.ProjectId != projectId || current.Revision != revision ||
                 Mode is not (ProjectMode.Ready or ProjectMode.Paused))
                 throw new InvalidOperationException("Media snapshot is no longer available.");
-            var clip = current.Clips.SelectMany(ProjectClipProjection.Leaves).SingleOrDefault(c => c.Id == clipId)
-                ?? throw new InvalidDataException("Clip is not part of the current project.");
-            var source = current.Sources.Single(s => s.Id == clip.SourceId);
+            if (!ReferenceEquals(_mediaSnapshot, current))
+            {
+                var leaves = current.Clips.SelectMany(ProjectClipProjection.Leaves).ToDictionary(c => c.Id);
+                var sources = current.Sources.ToDictionary(s => s.Id);
+                _mediaLeaves = leaves;
+                _mediaSources = sources;
+                _mediaSnapshot = current;
+            }
+            if (!_mediaLeaves!.TryGetValue(clipId, out var clip) ||
+                !_mediaSources!.TryGetValue(clip.SourceId, out var source))
+                throw new InvalidDataException("Clip is not part of the current project.");
             return new(ProjectPathPolicy.OpenSource(_handle, source.RelativePath), source, clip);
         }
         finally { _gate.Release(); }
@@ -208,6 +227,7 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
             await EnsureSavedForOperationAsync(ct);
             await _handle.DisposeAsync();
             _handle = null;
+            ClearMediaIndex();
             _history = null;
             Mode = ProjectMode.Closed;
         }
@@ -532,6 +552,7 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
         _draftId = null;
         DraftError = null;
         _handle = null;
+        ClearMediaIndex();
         _history = null;
         _committedSessionMediaTicks = 0;
         _committedSessionElapsedTicks = 0;
@@ -582,6 +603,7 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
             }
             if (_handle is not null) await _handle.DisposeAsync();
             _handle = null;
+            ClearMediaIndex();
         }
         finally { _gate.Release(); }
     }

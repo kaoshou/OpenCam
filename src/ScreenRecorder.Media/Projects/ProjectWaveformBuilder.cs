@@ -37,23 +37,37 @@ public sealed class ProjectWaveformBuilder
         if (_failed) throw new InvalidDataException("Waveform input was previously rejected.");
         try
         {
-            foreach (var value in pcm)
+            if (_partialCount != 0)
             {
-                _partial[_partialCount++] = value;
-                if (_partialCount != 4) continue;
+                int take = Math.Min(4 - _partialCount, pcm.Length);
+                pcm[..take].CopyTo(_partial.AsSpan(_partialCount));
+                _partialCount += take;
+                if (_partialCount < 4) return;
+                AddSample(BinaryPrimitives.ReadSingleLittleEndian(_partial));
                 _partialCount = 0;
-                var sample = BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(_partial));
-                if (!float.IsFinite(sample) || _samples >= _expectedSamples)
-                    throw new InvalidDataException("Invalid or excess PCM samples.");
-                if (_samples >= _nextBoundary) { _bucket++; _nextBoundary = Boundary(_bucket + 1); }
-                _minimum[_bucket] = Math.Min(_minimum[_bucket], sample);
-                _maximum[_bucket] = Math.Max(_maximum[_bucket], sample);
-                _squares[_bucket] += (double)sample * sample;
-                _counts[_bucket]++;
-                _samples++;
+                pcm = pcm[take..];
             }
+            while (pcm.Length >= 4)
+            {
+                AddSample(BinaryPrimitives.ReadSingleLittleEndian(pcm));
+                pcm = pcm[4..];
+            }
+            pcm.CopyTo(_partial);
+            _partialCount = pcm.Length;
         }
         catch { _failed = true; throw; }
+    }
+
+    private void AddSample(float sample)
+    {
+        if (!float.IsFinite(sample) || _samples >= _expectedSamples)
+            throw new InvalidDataException("Invalid or excess PCM samples.");
+        if (_samples >= _nextBoundary) { _bucket++; _nextBoundary = Boundary(_bucket + 1); }
+        _minimum[_bucket] = Math.Min(_minimum[_bucket], sample);
+        _maximum[_bucket] = Math.Max(_maximum[_bucket], sample);
+        _squares[_bucket] += (double)sample * sample;
+        _counts[_bucket]++;
+        _samples++;
     }
 
     public ProjectWaveformResult Complete()
