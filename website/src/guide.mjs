@@ -2,7 +2,7 @@
 import MarkdownIt from 'markdown-it';
 import { routeFor, assetPath } from './paths.mjs';
 
-const previewPattern = /^images\/preview_(main|settings|editor|subtitles|audio|live_audio)_(zhtw|enus)\.png$/;
+const previewPattern = /^images\/preview_(main|settings|editor|subtitles|audio|live_audio|player)_(zhtw|enus)\.png$/;
 const markdown = new MarkdownIt({ html: false, linkify: true, typographer: false });
 
 export function rewriteGuideHref(href, language) {
@@ -62,7 +62,7 @@ export function renderGuide(source, language) {
           // Reserve the real preview dimensions before lazy loading, so image
           // links remain useful keyboard/touch targets and do not shift content.
           const [,kind,locale] = preview;
-          const [width,height]={main:[1000,1000],settings:[650,820],editor:[1440,900],subtitles:[780,620],audio:[740,610],
+          const [width,height]={main:[1000,1000],settings:[650,820],editor:[1440,900],player:[1360,900],subtitles:[780,620],audio:[740,610],
             live_audio:locale === 'zhtw' ? [439,335] : [486,331]}[kind];
           child.attrSet('width',String(width));child.attrSet('height',String(height));
           if (!insideLink) {

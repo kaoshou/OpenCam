@@ -18,6 +18,8 @@ const requiredAssets = [
   ['docs/images/preview_main_enus.png', 'preview_main_enus.png'],
   ['docs/images/preview_settings_zhtw.png', 'preview_settings_zhtw.png'],
   ['docs/images/preview_settings_enus.png', 'preview_settings_enus.png'],
+  ['docs/images/preview_player_enus.png', 'preview_player_enus.png'],
+  ['docs/images/preview_player_zhtw.png', 'preview_player_zhtw.png'],
   ['docs/images/preview_editor_zhtw.png', 'preview_editor_zhtw.png'],
   ['docs/images/preview_editor_enus.png', 'preview_editor_enus.png'],
   ['docs/images/preview_subtitles_zhtw.png', 'preview_subtitles_zhtw.png'],

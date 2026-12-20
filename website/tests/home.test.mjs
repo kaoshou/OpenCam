@@ -100,7 +100,7 @@ test('each homepage offers full-size current macOS screenshots', async () => {
     await buildSite({ repositoryRoot: resolve(import.meta.dirname, '../..'), outputRoot: out });
     for (const [lang, suffix] of [['zh-TW', 'zhtw'], ['en-US', 'enus']]) {
       const html = await readFile(join(out, lang, 'index.html'), 'utf8');
-      for (const image of [`preview_main_${suffix}.png`, `preview_settings_${suffix}.png`]) {
+      for (const image of [`preview_player_${suffix}.png`, `preview_live_audio_${suffix}.png`, `preview_main_${suffix}.png`, `preview_settings_${suffix}.png`]) {
         assert.match(html, new RegExp(`<a[^>]+href="/OpenCam/assets/${image}"[^>]*><img[^>]+src="/OpenCam/assets/${image}"`));
       }
       assert.match(html, /macOS/);

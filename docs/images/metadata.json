@@ -1,9 +1,9 @@
 {
   "version": "1.5.0",
   "capturedAt": "2026-12-20",
-  "capture": "Home, audio check and live controls rendered with sample data in Avalonia on macOS. Settings captured from the packaged macOS app. Editor and subtitles use the earlier demonstration project.",
+  "capture": "OpenCam 1.5.0 on macOS. Avalonia views use sample data, settings use the packaged app, and web player previews use Chrome with a demonstration lesson.",
   "editorMedia": "Original authored teaching illustration and demonstration subtitle tracks",
   "acceptanceEvidence": false,
-  "editorVersion": "1.2.0",
-  "editorCapturedAt": "2026-10-29"
+  "editorVersion": "1.5.0",
+  "editorCapturedAt": "2026-12-20"
 }
