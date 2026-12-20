@@ -146,3 +146,26 @@ public class SettingsServiceTests : IDisposable
         Assert.Equal(AppLanguage.ZhTw, loaded.Language);
     }
 }
+
+public sealed class SettingsWriteTests
+{
+    [Fact]
+    public async Task ConcurrentSavesAndCancellationKeepTheLastCommittedSnapshot()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(dir.FullName, "prefs.json");
+            var service = new SettingsService(file);
+            await Task.WhenAll(Enumerable.Range(1, 32).Select(i =>
+                service.SaveSettingsAsync(new() { RegionX = i, RegionY = i * 2 })));
+            var last = await service.LoadSettingsAsync();
+            Assert.Equal(last.RegionX * 2, last.RegionY);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                service.SaveSettingsAsync(new(), new CancellationToken(true)));
+            Assert.Equal(last.RegionX, (await service.LoadSettingsAsync()).RegionX);
+            Assert.Empty(dir.GetFiles("*.tmp"));
+        }
+        finally { dir.Delete(true); }
+    }
+}

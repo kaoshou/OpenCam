@@ -9,6 +9,7 @@ namespace ScreenRecorder.Recorder.Services;
 public sealed class ProjectIpcDispatcher(ProjectRecordingCoordinator coordinator, ProjectWaveformService? waveforms = null,
     ProjectFrameService? frames = null, ProjectPreviewCoordinator? preview = null)
 {
+    private static readonly JsonSerializerOptions RequestJson = new() { MaxDepth = 16 };
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Guid _instanceId = Guid.NewGuid();
     private readonly Dictionary<Guid, (string Fingerprint, bool Success, string? Error)> _operations = new();
@@ -20,21 +21,36 @@ public sealed class ProjectIpcDispatcher(ProjectRecordingCoordinator coordinator
         or "ImportProjectVideo" or "CancelProjectVideoImport" or "ImportProjectSubtitle" or "EditProjectSubtitles" or "SetProjectPointerSettings"
         or "AddProjectBookmark" or "AddProjectBookmarkAtPlayhead" or "GetProjectBookmarks" or "RenameProjectBookmark" or "DeleteProjectBookmark";
 
+    // Cache only values derived from the immutable project pair. Save/export
+    // decisions still use the coordinator's authoritative IsDirty check.
+    private RecordingProject? _working, _saved;
+    private bool _dirty, _editablePointer;
+    private long? _recordedBytes;
+
     private ProjectSnapshot Snapshot()
     {
+        var working = coordinator.Current;
+        var saved = coordinator.SavedSnapshot;
+        if (!ReferenceEquals(_working, working) || !ReferenceEquals(_saved, saved))
+        {
+            var dirty = coordinator.IsDirty;
+            var editable = coordinator.HasEditablePointerSources;
+            var bytes = working?.Sources.Sum(source => source.FileSize);
+            (_working, _saved, _dirty, _editablePointer, _recordedBytes) = (working, saved, dirty, editable, bytes);
+        }
         var times = coordinator.RecordingTimes;
         return new(coordinator.Current?.ProjectId, coordinator.Current?.Name ?? "",
         coordinator.ProjectDirectory, coordinator.Current?.Revision ?? 0, coordinator.SavedRevision, coordinator.Mode,
         coordinator.Current?.Clips.Length ?? 0, coordinator.CanUndo, coordinator.CanRedo, coordinator.LastError)
         { NeedsRecoveryConfirmation = coordinator.NeedsRecoveryConfirmation, ServerInstanceId = _instanceId, Export = coordinator.ExportStatus,
-            Canvas = coordinator.Current?.Canvas, HasUnsavedEdits = coordinator.IsDirty, VideoImport = coordinator.ImportStatus,
+            Canvas = coordinator.Current?.Canvas, HasUnsavedEdits = _dirty, VideoImport = coordinator.ImportStatus,
             TotalRecordingTicks = times.Total, SessionRecordingTicks = times.Session,
-            RecordedSourceBytes = coordinator.Current?.Sources.Sum(source => source.FileSize),
+            RecordedSourceBytes = _recordedBytes,
             HasRecoverableDraft = coordinator.HasRecoverableDraft, DraftError = coordinator.DraftError,
             AutoExportOnStop = coordinator.Current?.AutoExportOnStop ?? true,
             Subtitles = coordinator.Current?.Subtitles ?? ProjectSubtitleSettings.Empty,
             SubtitlesNeedSyncConfirmation = coordinator.SubtitlesNeedSyncConfirmation,
-            PointerSettings = coordinator.Current?.PointerSettings ?? new(), HasEditablePointerSources = coordinator.HasEditablePointerSources };
+            PointerSettings = coordinator.Current?.PointerSettings ?? new(), HasEditablePointerSources = _editablePointer };
     }
 
     public async Task<IpcResponse> DispatchAsync(IpcMessage message)
@@ -45,7 +61,7 @@ public sealed class ProjectIpcDispatcher(ProjectRecordingCoordinator coordinator
             if (!IsProjectCommand(message.MessageType)) throw new InvalidDataException("Unknown project command.");
             if (message.PayloadJson.Length > 65536) throw new InvalidDataException("Project command is too large.");
             var request = JsonSerializer.Deserialize<ProjectRequest>(message.PayloadJson,
-                new JsonSerializerOptions { MaxDepth = 16 }) ?? throw new InvalidDataException("Missing project request.");
+                RequestJson) ?? throw new InvalidDataException("Missing project request.");
             var fingerprint = message.MessageType + ":" + JsonSerializer.Serialize(request);
             if (request.ServerInstanceId is Guid instance && instance != _instanceId)
                 throw new InvalidOperationException("Recorder restarted; reopen the workspace before continuing. The previous command was not replayed.");
@@ -68,7 +84,7 @@ public sealed class ProjectIpcDispatcher(ProjectRecordingCoordinator coordinator
             {
                 if (request.Offset < 0 || request.Limit is < 1 or > 100) throw new InvalidDataException("Invalid clip page.");
                 var project = coordinator.Current!;
-                var timeline = ProjectTimeline.Build(project);
+                var timeline = coordinator.TimelineOf(project);
                 return Reply(new(true, null, Snapshot(), project.Clips.Skip(request.Offset).Take(request.Limit).ToArray())
                     { TimelineClips = timeline.Clips.Skip(request.Offset).Take(request.Limit).ToArray() });
             }
@@ -129,7 +145,7 @@ public sealed class ProjectIpcDispatcher(ProjectRecordingCoordinator coordinator
             }
             if (_operations.Count >= 20000) throw new InvalidOperationException("Save and restart OpenCam before issuing more project commands.");
             if (waveforms is not null && message.MessageType is
-                "ImportProjectVideo" or "StartProjectRecording" or "StartProjectInsertion" or "StartNewRecordingContent" or "CloseProject" or "ExportRecordingContent" or "RetryRecordingContentExport" or "FinishRecordingContent")
+                "ImportProjectVideo" or "StartProjectRecording" or "StartProjectInsertion" or "StartNewRecordingContent" or "CloseProject" or "OpenProject" or "CreateProject" or "ExportRecordingContent" or "RetryRecordingContentExport" or "FinishRecordingContent")
                 await waveforms.SuspendAsync();
             if (frames is not null && message.MessageType is
                 "ImportProjectVideo" or "StartProjectRecording" or "StartProjectInsertion" or "StartNewRecordingContent" or "CloseProject" or "OpenProject" or "CreateProject" or "ExportRecordingContent" or "RetryRecordingContentExport" or "FinishRecordingContent")
@@ -192,7 +208,7 @@ public sealed class ProjectIpcDispatcher(ProjectRecordingCoordinator coordinator
             if (message.MessageType != "GetProjectFrame" || message.PayloadJson.Length > 65536)
                 throw new InvalidDataException("Invalid media request.");
             var request = JsonSerializer.Deserialize<ProjectRequest>(message.PayloadJson,
-                new JsonSerializerOptions { MaxDepth = 16 }) ?? throw new InvalidDataException("Missing request.");
+                RequestJson) ?? throw new InvalidDataException("Missing request.");
             if (request.ServerInstanceId != _instanceId || request.ProjectId is null ||
                 request.ProjectId != coordinator.Current?.ProjectId || request.ExpectedRevision != coordinator.Current.Revision)
                 throw new InvalidOperationException("Preview request belongs to an obsolete snapshot.");
@@ -210,7 +226,7 @@ public sealed class ProjectIpcDispatcher(ProjectRecordingCoordinator coordinator
                 return new(true, null, Snapshot()) { Playback = current.State, Frame = current.Frame };
             }
             return new(true, null, Snapshot()) { Frame = await frames.QueryAsync(request.ProjectId.Value,
-                request.ExpectedRevision, request.TimelineTicks, request.ClipId, request.PreviewQuality) };
+                request.ExpectedRevision, request.TimelineTicks, request.ClipId, request.PreviewQuality, request.Scrubbing) };
         }
         catch (Exception ex) { return new(false, ex.Message, Snapshot()); }
         finally { _gate.Release(); }

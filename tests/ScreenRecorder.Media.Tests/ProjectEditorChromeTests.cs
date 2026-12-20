@@ -40,6 +40,7 @@ public sealed class ProjectEditorChromeTests
     [InlineData(AppLanguage.ZhTw)]
     [InlineData(AppLanguage.EnUs)]
     [InlineData(AppLanguage.JaJp)]
+    [InlineData(AppLanguage.ZhCn)]
     public async Task InspectorActionsUseConsistentIconButtons(AppLanguage language)
     {
         var previous = LanguageManager.Instance.CurrentLanguage;
@@ -74,8 +75,10 @@ public sealed class ProjectEditorChromeTests
 
     [AvaloniaTheory]
     [InlineData(AppLanguage.ZhTw, "編輯錄製內容", false)]
+    [InlineData(AppLanguage.ZhCn, "编辑录制内容", false)]
     [InlineData(AppLanguage.EnUs, "Edit Recording", false)]
     [InlineData(AppLanguage.ZhTw, "編輯錄製內容", true)]
+    [InlineData(AppLanguage.ZhCn, "编辑录制内容", true)]
     [InlineData(AppLanguage.EnUs, "Edit Recording", true)]
     public async Task RenameButtonRemainsBesideNameAndReachable(AppLanguage language, string title, bool longName)
     {

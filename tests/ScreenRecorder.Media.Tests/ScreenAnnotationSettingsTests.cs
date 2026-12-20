@@ -98,7 +98,7 @@ public class ScreenAnnotationSettingsTests
         }
         finally {window.Close();}
     }
-    [AvaloniaTheory] [InlineData(AppLanguage.ZhTw,"無")] [InlineData(AppLanguage.EnUs,"None")] [InlineData(AppLanguage.JaJp,"なし")]
+    [AvaloniaTheory] [InlineData(AppLanguage.ZhTw,"無")] [InlineData(AppLanguage.EnUs,"None")] [InlineData(AppLanguage.JaJp,"なし")] [InlineData(AppLanguage.ZhCn,"无")]
     public void NoModifierLabelMatchesSelectedLanguage(AppLanguage language,string expected)
     {
         var old=ScreenRecorder.UI.Localization.LanguageManager.Instance.CurrentLanguage;
@@ -152,7 +152,7 @@ public class ScreenAnnotationSettingsTests
             Assert.Equal(0xff16a085u,service.CurrentSettings.ScreenAnnotationColor);
         }finally{main.Cleanup();}
     }
-    [AvaloniaTheory] [InlineData(AppLanguage.ZhTw)] [InlineData(AppLanguage.EnUs)] [InlineData(AppLanguage.JaJp)]
+    [AvaloniaTheory] [InlineData(AppLanguage.ZhTw)] [InlineData(AppLanguage.EnUs)] [InlineData(AppLanguage.JaJp)] [InlineData(AppLanguage.ZhCn)]
     public void EntryIsLocalizedAndOnlyAvailableWhileRecording(AppLanguage language)
     {
         var main=new MainViewModel(forScreenshot:true);var old=main.Strings.CurrentLanguage;

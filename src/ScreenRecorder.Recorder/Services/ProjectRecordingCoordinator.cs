@@ -25,8 +25,19 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
     private RecordingSession? _session;
     private long _committedSessionElapsedTicks;
     private long _committedSessionMediaTicks;
-    private RecordingProject? _durationProject;
-    private long _retainedDurationTicks;
+    // Unsaved edits can share a revision number. Only reuse the exact immutable snapshot.
+    private sealed record TimelineEntry(RecordingProject Project, ProjectTimeline Timeline);
+    private volatile TimelineEntry? _timelineEntry;
+
+    internal ProjectTimeline TimelineOf(RecordingProject project)
+    {
+        var entry = _timelineEntry;
+        if (entry is not null && ReferenceEquals(project, entry.Project)) return entry.Timeline;
+        var timeline = ProjectTimeline.Build(project);
+        _timelineEntry = new(project, timeline);
+        return timeline;
+    }
+
     public long TotalRecordingTicks => RecordingTimes.Total;
     public long SessionRecordingTicks => RecordingTimes.Session;
     public (long Session, long Total) RecordingTimes
@@ -35,15 +46,11 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
         {
             var project = Current;
             if (project is null) return (0, 0);
-            if (!ReferenceEquals(project, _durationProject))
-            {
-                _retainedDurationTicks = ProjectTimeline.Build(project).DurationTicks;
-                _durationProject = project;
-            }
+            var retained = TimelineOf(project).DurationTicks;
             var live = Mode == ProjectMode.Recording && _session is not null && recorder.CurrentSession == _session
-                ? Math.Max(0, recorder.GetTelemetry().ElapsedTime.Ticks - _committedSessionElapsedTicks) : 0;
+                ? Math.Max(0, recorder.ElapsedRecordingTime.Ticks - _committedSessionElapsedTicks) : 0;
             return (_committedSessionMediaTicks + Math.Min(live, long.MaxValue - _committedSessionMediaTicks),
-                _retainedDurationTicks + Math.Min(live, long.MaxValue - _retainedDurationTicks));
+                retained + Math.Min(live, long.MaxValue - retained));
         }
     }
     private RecordingContentExportJob? _export;
@@ -58,6 +65,7 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
     public RecordingProject? Current => _history?.Current ?? _handle?.Current;
     public bool CanUndo => _history?.CanUndo == true;
     public bool CanRedo => _history?.CanRedo == true;
+    internal RecordingProject? SavedSnapshot => _handle?.Current;
     public long SavedRevision => _handle?.Current.Revision ?? 0;
     public bool IsDirty => _handle is not null && Current is not null && new ProjectEditSaveState(_handle.Current).IsDirty(Current);
     public bool NeedsRecoveryConfirmation => _handle?.NeedsRecoveryConfirmation == true;
@@ -78,6 +86,16 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
         finally { _gate.Release(); }
     }
 
+    private void ClearMediaIndex()
+    {
+        _mediaSnapshot = null;
+        _mediaSources = null;
+        _mediaLeaves = null;
+    }
+    private RecordingProject? _mediaSnapshot;
+    private Dictionary<Guid, ProjectClip>? _mediaLeaves;
+    private Dictionary<Guid, ProjectSource>? _mediaSources;
+
     internal async Task<ProjectMediaLease> OpenMediaSourceAsync(Guid projectId, long revision,
         Guid clipId, CancellationToken ct)
     {
@@ -88,9 +106,17 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
             if (_handle is null || current?.ProjectId != projectId || current.Revision != revision ||
                 Mode is not (ProjectMode.Ready or ProjectMode.Paused))
                 throw new InvalidOperationException("Media snapshot is no longer available.");
-            var clip = current.Clips.SelectMany(ProjectClipProjection.Leaves).SingleOrDefault(c => c.Id == clipId)
-                ?? throw new InvalidDataException("Clip is not part of the current project.");
-            var source = current.Sources.Single(s => s.Id == clip.SourceId);
+            if (!ReferenceEquals(_mediaSnapshot, current))
+            {
+                var leaves = current.Clips.SelectMany(ProjectClipProjection.Leaves).ToDictionary(c => c.Id);
+                var sources = current.Sources.ToDictionary(s => s.Id);
+                _mediaLeaves = leaves;
+                _mediaSources = sources;
+                _mediaSnapshot = current;
+            }
+            if (!_mediaLeaves!.TryGetValue(clipId, out var clip) ||
+                !_mediaSources!.TryGetValue(clip.SourceId, out var source))
+                throw new InvalidDataException("Clip is not part of the current project.");
             return new(ProjectPathPolicy.OpenSource(_handle, source.RelativePath), source, clip);
         }
         finally { _gate.Release(); }
@@ -208,6 +234,7 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
             await EnsureSavedForOperationAsync(ct);
             await _handle.DisposeAsync();
             _handle = null;
+            ClearMediaIndex();
             _history = null;
             Mode = ProjectMode.Closed;
         }
@@ -436,7 +463,7 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
                 if (inserted) _history!.AcceptRecordingInsertion(committed);
                 else _history!.AcceptRecordingAppend(committed);
             });
-            _committedSessionElapsedTicks = recorder.GetTelemetry().ElapsedTime.Ticks;
+            _committedSessionElapsedTicks = recorder.ElapsedRecordingTime.Ticks;
             // Use persisted media duration for completed pieces in BOTH clocks.
             // Engine elapsed time can differ from the muxed presentation timeline.
             var current = _handle!.Current;
@@ -532,6 +559,7 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
         _draftId = null;
         DraftError = null;
         _handle = null;
+        ClearMediaIndex();
         _history = null;
         _committedSessionMediaTicks = 0;
         _committedSessionElapsedTicks = 0;
@@ -582,6 +610,7 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
             }
             if (_handle is not null) await _handle.DisposeAsync();
             _handle = null;
+            ClearMediaIndex();
         }
         finally { _gate.Release(); }
     }

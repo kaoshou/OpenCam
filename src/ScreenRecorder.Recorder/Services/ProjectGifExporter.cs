@@ -2,7 +2,6 @@ using ScreenRecorder.Core.Projects;
 using ScreenRecorder.Media.Projects;
 using ScreenRecorder.Infrastructure.Projects;
 using ScreenRecorder.Infrastructure.Session;
-using System.Security.Cryptography;
 using System.Text.Json;
 namespace ScreenRecorder.Recorder.Services;
 public sealed class ProjectGifExporter(IProjectMediaProcess process, GifExportOptions options) : IRecordingContentExporter
@@ -33,6 +32,7 @@ public sealed class ProjectGifExporter(IProjectMediaProcess process, GifExportOp
         try
         {
             (progress as IRecordingExportProgress)?.ReportPhase(RecordingExportPhase.Rendering);
+            var renderSources = new ProjectRenderSources(owner);
             await using (var raw = Create(rawName))
             {
                 for (var index = 0; index < plan.Clips.Length; index++)
@@ -41,9 +41,14 @@ public sealed class ProjectGifExporter(IProjectMediaProcess process, GifExportOp
                     var clip = plan.Clips[index];
                     if (clip.StartFrame == clip.EndFrame) continue;
                     await using var source = ProjectPathPolicy.OpenSource(owner, clip.Source.RelativePath);
-                    if (source.Length != clip.Source.FileSize || !string.Equals(
-                        Convert.ToHexString(await SHA256.HashDataAsync(source, ct)), clip.Source.Sha256, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("Original source fingerprint changed.");
+                    await renderSources.VerifyAsync(source, clip.Source, ct);
+                    if (plan.Clips.Length == 1 && !hasPointer)
+                    {
+                        // The only clip already produces the complete RGB spool.
+                        await process.RunAsync(ProjectMediaJob.RenderGifClip(basePlan, index, options), [source], raw, ct);
+                        progress.Report(.55);
+                        continue;
+                    }
                     await using (var part = Create(partName))
                         await process.RunAsync(ProjectMediaJob.RenderGifClip(basePlan, index, options), [source], part, ct);
                     await using (var part = directory.Read(partName))
@@ -111,7 +116,7 @@ public sealed class ProjectGifExporter(IProjectMediaProcess process, GifExportOp
                     throw new InvalidDataException("GIF could not be completely decoded.");
             }
             Delete(rawName); Delete(paletteName);
-            ct.ThrowIfCancellationRequested();
+            await renderSources.CheckBeforePublishAsync(ct);
             var final = directory.PublishVerified(gifName,
                 $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{exportId:N}.gif");
             owned.Remove(gifName);

@@ -1,10 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using ScreenRecorder.Core.Projects;
+using ScreenRecorder.Core.Localization;
 
 namespace ScreenRecorder.Core.Tests;
 
 public sealed class ProjectInsertionTests
 {
+    [Theory]
+    [InlineData(AppLanguage.ZhTw, "片段 4")]
+    [InlineData(AppLanguage.ZhCn, "片段 4")]
+    [InlineData(AppLanguage.EnUs, "Clip 4")]
+    [InlineData(AppLanguage.JaJp, "クリップ 4")]
+    public void InsertionLocalizesOnlyTheNewClip(AppLanguage language, string expected)
+    {
+        var original = Fixture();
+        var project = original with { Clips = original.Clips.SetItem(1, original.Clips[1] with { Name = "Clip 1" }) };
+        var anchor = ProjectInsertion.Anchor(project, TimeSpan.TicksPerSecond / 2);
+        var committed = ProjectInsertion.Apply(project, anchor, Source("new"), Guid.NewGuid(), language);
+        Assert.Equal(expected, committed.Clips[1].Name);
+        Assert.Equal("Clip 1", committed.Clips[^1].Name);
+    }
+
     [Fact]
     public void InsertInsideClipIsOneUndoAndKeepsOriginalSources()
     {

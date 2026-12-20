@@ -26,7 +26,7 @@ public sealed class ObsCaptureRequestTests
     [Fact]
     public void MacDeviceMenuDefaultReachesNativeProtocolAsCoreAudioDefault()
     {
-        var device = Assert.Single(new ScreenRecorder.Platform.macOS.MacOsAudioDeviceService().GetRecordingDevices());
+        var device = Assert.Single(new ScreenRecorder.Platform.macOS.MacOsAudioDeviceService().GetRecordingDevices(), d => d.IsDefault);
         var request = ObsCaptureRequest.Create(new() { MicrophoneDeviceId = device.Id,
             AudioSource = AudioSourceType.MicrophoneOnly }, new(-1800, 0, 640, 480), Display,
             HardwareEncoderType.SoftwareCpu, false);

@@ -32,12 +32,18 @@ internal partial class RecordingMonitorBar : Window
         _offset = double.IsFinite(vm.MonitorBarOffset) ? Math.Clamp(vm.MonitorBarOffset, 0, 1) : .5;
         Pin.IsChecked = vm.MonitorBarPinned;
         Annotations.Click += (_, _) => annotations();
+        InspectAudio.Click += (_, _) =>
+        {
+            MixButton.IsChecked = true;
+            Expand();
+            Mixer.InspectInput();
+        };
         HideBar.Click += (_, _) => hide();
         More.Click += (_, _) => Actions.IsVisible = More.IsChecked == true;
         Pin.Click += (_, _) =>
         {
             _vm.SaveMonitorPlacement(Pin.IsChecked == true, _offset);
-            if (Pin.IsChecked == true || Alert.IsVisible) Expand();
+            if (Pin.IsChecked == true || Alert.IsVisible || MixButton.IsChecked == true) Expand();
             else Collapse();
         };
         PointerEntered += (_, _) => Expand();
@@ -52,7 +58,7 @@ internal partial class RecordingMonitorBar : Window
         _collapse.Tick += (_, _) =>
         {
             _collapse.Stop();
-            if (_lastDragPoint == null && Pin.IsChecked != true && !IsPointerOver && !(_keyboardNavigation && IsKeyboardFocusWithin) && !Alert.IsVisible)
+            if (MixButton.IsChecked != true && _lastDragPoint == null && Pin.IsChecked != true && !IsPointerOver && !(_keyboardNavigation && IsKeyboardFocusWithin) && !Alert.IsVisible)
                 Collapse();
         };
         Closed += (_, _) => _collapse.Stop();
@@ -61,9 +67,12 @@ internal partial class RecordingMonitorBar : Window
 
     public void Present(string? alert)
     {
+        if (!_vm.IsRecording) MixButton.IsChecked = false;
         SummaryStatus.IsVisible = _vm.MonitorAlert == null;
         Alert.Text = alert;
         Alert.IsVisible = alert != null;
+        InspectAudio.IsVisible = alert != null && _vm.IsRecording && _vm.MonitorAlert == null &&
+            (_vm.SilenceAlert == alert || _vm.AudioNeedsAttention && _vm.LiveAudioWarning == alert);
         if (!IsVisible)
         {
             Opacity = 0;

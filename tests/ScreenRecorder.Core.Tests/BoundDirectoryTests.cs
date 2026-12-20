@@ -8,6 +8,19 @@ public class BoundDirectoryTests : IDisposable
     private readonly string _root = Directory.CreateTempSubdirectory("OpenCam-bound-tests-").FullName;
 
     [Fact]
+    public void ParallelChecksUseIndependentOffsetsAndRejectAnotherFileOfTheSameSize()
+    {
+        File.WriteAllBytes(Path.Combine(_root, "export.tmp"), [1, 2]);
+        File.WriteAllBytes(Path.Combine(_root, "other.tmp"), [1, 2]);
+        using var bound = BoundDirectory.Open(_root);
+        using var first = bound.Read("export.tmp");
+        using var second = bound.ReadSame("export.tmp", first);
+        Assert.Equal(1, first.ReadByte());
+        Assert.Equal(1, second.ReadByte());
+        Assert.Throws<IOException>(() => bound.ReadSame("other.tmp", first));
+    }
+
+    [Fact]
     public async Task OpenedDirectoryReadStaysOnOriginalAfterAncestorReplacement()
     {
         var original = Directory.CreateDirectory(Path.Combine(_root, "original")).FullName;

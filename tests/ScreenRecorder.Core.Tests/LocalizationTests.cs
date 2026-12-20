@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-or-later
 using ScreenRecorder.Core.Localization;
+using ScreenRecorder.Core.Models;
 using Xunit;
 
 namespace ScreenRecorder.Core.Tests;
@@ -10,6 +11,7 @@ public class LocalizationTests
     [InlineData(AppLanguage.ZhTw)]
     [InlineData(AppLanguage.EnUs)]
     [InlineData(AppLanguage.JaJp)]
+    [InlineData(AppLanguage.ZhCn)]
     public void CursorModeLabelsDoNotContainParentheticalDescriptions(AppLanguage language)
     {
         var service = new LocalizationService { CurrentLanguage = language };
@@ -24,6 +26,19 @@ public class LocalizationTests
         }
     }
 
+    [Theory]
+    [InlineData(AppLanguage.ZhTw)]
+    [InlineData(AppLanguage.ZhCn)]
+    [InlineData(AppLanguage.EnUs)]
+    [InlineData(AppLanguage.JaJp)]
+    public void PrimaryMonitorUsesOnlyTheLocalizedTitleAndResolution(AppLanguage language)
+    {
+        var service = new LocalizationService { CurrentLanguage = language };
+        var title = service.GetFormatted("MonitorPrimaryFormat", 1);
+        var option = new MonitorDisplayOption(0, title, 1920, 1080, true);
+        Assert.Equal($"{title} (1920x1080)", option.ToString());
+    }
+
     [Fact]
     public void JapaneseSelection_ReturnsJapaneseAndFormatsErrors()
     {
@@ -33,21 +48,39 @@ public class LocalizationTests
     }
 
     [Fact]
-    public void JapaneseCatalog_CoversEveryUiKeyWithMatchingFormatArguments()
+    public void SimplifiedChineseSelectionPreservesLegacyValuesAndFormatsErrors()
     {
+        Assert.Equal(0, (int)AppLanguage.ZhTw);
+        Assert.Equal(1, (int)AppLanguage.EnUs);
+        Assert.Equal(2, (int)AppLanguage.JaJp);
+        var service = new LocalizationService { CurrentLanguage = AppLanguage.ZhCn };
+        Assert.Equal("开始录制", service["StartRecording"]);
+        Assert.Equal("录制系统音频", service["AudioSystem"]);
+        Assert.Equal("启动失败: Disk full", service.GetFormatted("StatusFailed", "Disk full"));
+        Assert.Equal("录制监控栏", service["MonitorBarTitle"]);
+        Assert.Equal("显示主窗口", service["TrayShowWindow"]);
+    }
+
+    [Theory]
+    [InlineData(AppLanguage.JaJp)]
+    [InlineData(AppLanguage.ZhCn)]
+    public void CatalogCoversEveryUiKeyWithMatchingFormatArguments(AppLanguage language)
+    {
+        var dictionary = language == AppLanguage.ZhCn
+            ? LocalizationService.ZhCnDictionary : LocalizationService.JaJpDictionary;
         Assert.Equal(LocalizationService.ZhTwDictionary.Keys.OrderBy(key => key),
-            LocalizationService.JaJpDictionary.Keys.OrderBy(key => key));
+            dictionary.Keys.OrderBy(key => key));
         foreach (var (key, template) in LocalizationService.ZhTwDictionary)
         {
-            var japanese = LocalizationService.JaJpDictionary[key];
-            Assert.False(string.IsNullOrWhiteSpace(japanese), key);
+            var translation = dictionary[key];
+            Assert.False(string.IsNullOrWhiteSpace(translation), key);
             var arguments = System.Text.RegularExpressions.Regex.Matches(template, @"\{\d+(?:[^}]*)\}")
                 .Select(match => match.Value).OrderBy(value => value);
-            var translatedArguments = System.Text.RegularExpressions.Regex.Matches(japanese, @"\{\d+(?:[^}]*)\}")
+            var translatedArguments = System.Text.RegularExpressions.Regex.Matches(translation, @"\{\d+(?:[^}]*)\}")
                 .Select(match => match.Value).OrderBy(value => value);
             Assert.Equal(arguments, translatedArguments);
             Assert.Equal(System.Text.CompositeFormat.Parse(template).MinimumArgumentCount,
-                System.Text.CompositeFormat.Parse(japanese).MinimumArgumentCount);
+                System.Text.CompositeFormat.Parse(translation).MinimumArgumentCount);
         }
     }
 

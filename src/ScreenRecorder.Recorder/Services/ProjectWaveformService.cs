@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Security.Cryptography;
 using ScreenRecorder.Core.Projects;
 using ScreenRecorder.Media.Projects;
+using ScreenRecorder.Infrastructure.Recovery;
 
 namespace ScreenRecorder.Recorder.Services;
 
@@ -16,7 +17,11 @@ internal sealed record ProjectMediaLease(FileStream Stream, ProjectSource Source
 public sealed class ProjectWaveformService(ProjectRecordingCoordinator coordinator, IProjectMediaProcess process) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly Dictionary<(Guid Project, long Revision, Guid Clip), ProjectWaveformReply> _cache = new();
+    // Only the worker accesses the derived data. Reopen each bound source
+    // before a hit, including after a rename or split of the same source.
+    private readonly record struct PartKey(Guid Project, ProjectSource Source, PreviewSourceStamp Stamp,
+        long Start, long End);
+    private readonly Dictionary<PartKey, ProjectWaveformResult> _cache = new();
     private (Guid Project, long Revision, Guid Clip) _key;
     private Task<ProjectWaveformReply>? _running;
     private CancellationTokenSource? _cancel;
@@ -33,7 +38,6 @@ public sealed class ProjectWaveformService(ProjectRecordingCoordinator coordinat
                 coordinator.Mode is not (ProjectMode.Ready or ProjectMode.Paused))
                 throw new InvalidOperationException("Waveform snapshot is no longer current.");
             var key = (projectId, revision, clipId);
-            if (_cache.TryGetValue(key, out var cached)) return cached;
             if (_running is not null)
             {
                 if (!_running.IsCompleted)
@@ -42,8 +46,6 @@ public sealed class ProjectWaveformService(ProjectRecordingCoordinator coordinat
                     return new(clipId, revision, null);
                 }
                 var finished = await _running;
-                if (!_superseded) _cache[_key] = finished;
-                while (_cache.Count > 64) _cache.Remove(_cache.Keys.First());
                 _cancel!.Dispose();
                 _cancel = null;
                 _running = null;
@@ -57,33 +59,55 @@ public sealed class ProjectWaveformService(ProjectRecordingCoordinator coordinat
             var token = _cancel.Token;
             _running = Task.Run(async () =>
             {
-                    try
+                try
+                {
+                    var decoded = new List<ProjectWaveformResult>();
+                    foreach (var part in parts)
                     {
-                        var decoded = new List<ProjectWaveformResult>();
-                        foreach (var part in parts)
-                        {
+                        token.ThrowIfCancellationRequested();
                         using var lease = await coordinator.OpenMediaSourceAsync(projectId, revision, part.Id, token);
-                        if (lease.Stream.Length != lease.Source.FileSize ||
-                            !string.Equals(Convert.ToHexString(await SHA256.HashDataAsync(lease.Stream, token)),
-                                lease.Source.Sha256, StringComparison.OrdinalIgnoreCase))
-                            throw new InvalidDataException("Original source fingerprint changed.");
-                        lease.Stream.Position = 0;
-                        var tb = lease.Source.Timing.TimeBase;
-                        var n = ((BigInteger)lease.Clip.OutPts - lease.Clip.InPts) * tb.Numerator * 48000;
-                        var samples = (n + tb.Denominator - 1) / tb.Denominator;
-                        var buckets = (int)BigInteger.Min(256, samples);
-                        var data = await new ProjectWaveformReader(process).ReadAsync(lease.Stream,
-                            lease.Clip.InPts, lease.Clip.OutPts, tb, lease.Source.AudioCodec is not null, buckets, token);
-                        decoded.Add(data);
-                        }
-                        return new ProjectWaveformReply(clipId, revision, Combine(decoded));
+                        decoded.Add(await ReadPartAsync(projectId, lease, token));
                     }
-                    catch (OperationCanceledException) { return new(clipId, revision, null, "Waveform loading canceled."); }
-                    catch (Exception) { return new(clipId, revision, null, "Waveform could not be decoded. Original media is unchanged."); }
+                    token.ThrowIfCancellationRequested();
+                    return new ProjectWaveformReply(clipId, revision, Combine(decoded));
+                }
+                catch (OperationCanceledException) { return new(clipId, revision, null, "Waveform loading canceled."); }
+                catch (Exception) { return new(clipId, revision, null, "Waveform could not be decoded. Original media is unchanged."); }
             });
             return new(clipId, revision, null);
         }
         finally { _gate.Release(); }
+    }
+
+    private async Task<ProjectWaveformResult> ReadPartAsync(Guid projectId, ProjectMediaLease lease, CancellationToken token)
+    {
+        var (stream, source, clip) = lease;
+        if (stream.Length != source.FileSize) throw new InvalidDataException("Original source size changed.");
+        var stamp = PreviewSourceStamp.Read(stream);
+        var key = new PartKey(projectId, source, stamp.GetValueOrDefault(), clip.InPts, clip.OutPts);
+        if (stamp.HasValue && _cache.TryGetValue(key, out var cached)) return cached;
+        // Adjacent splits can share a previously verified source, never the
+        // waveform itself. No trustworthy stamp means a full hash on every read.
+        var verified = stamp.HasValue && _cache.Keys.Any(k => k.Project == projectId &&
+            k.Source == source && k.Stamp == stamp.Value);
+        if (!verified && !string.Equals(Convert.ToHexString(await SHA256.HashDataAsync(stream, token)),
+            source.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Original source fingerprint changed.");
+        stream.Position = 0;
+        var tb = source.Timing.TimeBase;
+        var n = ((BigInteger)clip.OutPts - clip.InPts) * tb.Numerator * 48000;
+        var buckets = (int)BigInteger.Min(256, (n + tb.Denominator - 1) / tb.Denominator);
+        var result = await new ProjectWaveformReader(process).ReadAsync(stream,
+            clip.InPts, clip.OutPts, tb, source.AudioCodec is not null, buckets, token);
+        token.ThrowIfCancellationRequested();
+        if (stamp.HasValue)
+        {
+            if (stamp != PreviewSourceStamp.Read(stream))
+                throw new InvalidDataException("Source changed during waveform generation.");
+            if (_cache.Count >= 64) _cache.Remove(_cache.Keys.First());
+            _cache[key] = result;
+        }
+        return result;
     }
 
     internal static ProjectWaveformResult Combine(IReadOnlyList<ProjectWaveformResult> parts)
@@ -126,6 +150,7 @@ public sealed class ProjectWaveformService(ProjectRecordingCoordinator coordinat
             _cancel?.Dispose();
             _cancel = null;
             _running = null;
+            _cache.Clear();
         }
         finally { _gate.Release(); }
     }

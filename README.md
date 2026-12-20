@@ -7,6 +7,14 @@
 
 OpenCam 是 Windows、macOS 與 Linux（Beta）桌面螢幕錄影工具，讓你錄影、剪輯，再繼續錄影。錄影片段與剪輯保存在可重開的專案中，需要時可輸出 MP4、GIF 或附帶章節與字幕的網頁播放器。
 
+## v1.5.0 測試版
+
+- 在錄影監看列調整音量、靜音或更換音源。更換時會先暫停並儲存片段。
+- 拖曳時間軸即可預覽，MP4 匯出可沿用相容的影音封包。
+- 網頁播放器可同時顯示主、副字幕，並可移到影片下方。桌面程式和播放器加入簡體中文。
+
+[測試版功能說明](docs/releases/v1.5.0.md) · 下載區維持已發布的 v1.4.1。
+
 ## v1.4.1 更新重點
 
 - 錄影監看列首次使用時預設開啟，出現在錄製螢幕的上緣。按住計時區可拖到另一台螢幕，錄製範圍維持原設定。暫停、繼續或隱藏後叫回，都會保留這次錄影的監看位置。
@@ -72,7 +80,7 @@ OpenCam 是 Windows、macOS 與 Linux（Beta）桌面螢幕錄影工具，讓你
 - **錄製內容保存**：原始影片以 MKV 分段保存，剪輯不覆寫素材；提供中斷救援、磁碟空間提醒及錄影中的關閉保護。
 - **硬體編碼**：支援 NVIDIA NVENC、Intel QSV、AMD AMF 與 Apple VideoToolbox，並提供 CPU 編碼。
 - **匯出品質**：選擇 MP4 或網頁播放器後，可選保留目前設定、標準壓縮或較小檔案，以及原始／最高 1080p／最高 720p。記住上次選擇，保留比例且不放大；壓縮需重新編碼，檔案大小依內容而異。停止後自動輸出仍沿用原設定。
-- **繁體中文、英文與日文介面**：時間軸片段右鍵也提供更改名稱、刪除及 MP4／GIF 匯出。
+- **繁體中文、簡體中文、英文與日文介面**：時間軸片段右鍵也提供更改名稱、刪除及 MP4／GIF 匯出。
 
 ## 下載與安裝
 
@@ -154,6 +162,14 @@ OpenCam 自有原始碼採 [GNU Affero General Public License v3.0 或後續版�
 
 OpenCam is a desktop screen recorder for Windows, macOS and Linux (Beta). Record, edit, and continue recording in a project you can save and reopen, then export MP4, GIF, or a Web player with chapters and captions.
 
+### v1.5.0 test build
+
+- Adjust, mute or switch audio sources from the monitor bar. Switching pauses and saves the segment.
+- Preview while dragging the timeline and reuse compatible video and audio packets for MP4 export.
+- Show two subtitles inside or below the video. Simplified Chinese is available in the app and the web player.
+
+[Preview notes](docs/releases/v1.5.0.md) · Downloads still point to the published v1.4.1 release.
+
 ### What's new in v1.4.1
 
 - On first use, the recording monitor opens at the top of the display being recorded. Drag the timer to another display while keeping the same capture area. Pausing, resuming, or hiding and reopening the bar preserves its location for that recording.
@@ -218,7 +234,7 @@ OpenCam is a desktop screen recorder for Windows, macOS and Linux (Beta). Record
 - **Recording preservation**: Keep original MKV segments while editing, with interruption recovery, disk-space reminders and close protection during recording.
 - **Hardware encoding**: NVIDIA NVENC, Intel QSV, AMD AMF and Apple VideoToolbox, with CPU encoding available.
 - **Export quality**: After selecting MP4 or Web player, choose Keep current settings, Standard compression or Smaller file, with original/up to 1080p/up to 720p resolution. The last choice is remembered; aspect ratio is preserved without upscaling. Compression re-encodes and size depends on content. Automatic export on stop retains its existing settings.
-- **Traditional Chinese, English and Japanese interfaces**: Timeline clip context menus also offer Rename, Delete and MP4/GIF export.
+- **Traditional Chinese, Simplified Chinese, English and Japanese interfaces**: Timeline clip context menus also offer Rename, Delete and MP4/GIF export.
 
 ### Download and install
 

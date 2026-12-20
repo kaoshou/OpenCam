@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using ScreenRecorder.Core.Localization;
 using ScreenRecorder.Core.Enums;
 using System.Text.Json.Serialization;
 
@@ -9,6 +10,8 @@ namespace ScreenRecorder.Core.Models;
 /// </summary>
 public class RecordingConfiguration
 {
+    // Old sessions used English clip names. The UI snapshots its language for new recordings.
+    public AppLanguage InterfaceLanguage { get; set; } = AppLanguage.EnUs;
     public string? ProjectName { get; set; }
     public bool NativeCaptureEnabled { get; set; }
     public bool EditablePointerEnabled { get; set; }

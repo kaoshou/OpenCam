@@ -31,7 +31,8 @@ public sealed class ProjectSegmentCommitter(IProjectSourceProbe probe)
             var id = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes($"{handle.Current.ProjectId}/{relative}"))[..16]);
             var intent = (await _journal.ReadPendingAsync(handle, ct)).FirstOrDefault(i => i.SourceId == id)
                 ?? new SegmentCommitIntent(id, id, session.SessionId, relative, handle.Current.Revision,
-                    CaptureFps: session.Configuration.Fps, EditablePointerEnabled: session.Configuration.EditablePointerEnabled);
+                    CaptureFps: session.Configuration.Fps, EditablePointerEnabled: session.Configuration.EditablePointerEnabled,
+                    InterfaceLanguage: session.Configuration.InterfaceLanguage);
             await _journal.WriteIntentAsync(handle, intent, ct);
             await CommitIntentAsync(handle, intent, ct, onCommitted);
         }
@@ -77,10 +78,10 @@ public sealed class ProjectSegmentCommitter(IProjectSourceProbe probe)
             Sessions = current.Sessions.Contains(intent.SessionId) ? current.Sessions : current.Sessions.Add(intent.SessionId),
             Clips = current.Clips.Add(new ProjectClip { Id = intent.SourceId, SourceId = intent.SourceId,
                 InPts = info.Timing.StartPts, OutPts = checked(info.Timing.StartPts + info.Timing.DurationTs),
-                Name = $"Clip {current.Clips.Length + 1}" })
+                Name = ProjectInsertion.DefaultClipName(intent.InterfaceLanguage, current.Clips.Length + 1) })
         };
         if (firstInsertionSource)
-            next = ProjectInsertion.Apply(current, insertion!.Anchor, media, insertion.OperationId);
+            next = ProjectInsertion.Apply(current, insertion!.Anchor, media, insertion.OperationId, intent.InterfaceLanguage);
         if (current.Sources.IsEmpty)
             next = next with { Canvas = new(info.Width, info.Height,
                 intent.CaptureFps is { } fps ? new(fps, 1) : current.Canvas.Fps) };

@@ -1,0 +1,13 @@
+{
+  "version": "1.5.0",
+  "status": "policy-approved",
+  "reviewedBy": "OpenCam v1.5.0 source and build recipe inventory review 2026-12-20",
+  "deliveryManifest": "SOURCE-COVERAGE.json",
+  "checks": [
+    "The OBS, FFmpeg and x264 source pins and Windows and macOS media recipes are unchanged from v1.4.1.",
+    "The Linux FFmpeg build enables the existing noise and setts bitstream filters. The updated build script, native live mixer, shared audio meter and mux changes are in the tagged OpenCam source.",
+    "The release must retain the original OBS and platform media source bundles, patches, build recipes and checksums alongside the tagged application source.",
+    "Verify the Linux source bundle and both Linux binaries against the packaging manifest before consolidation. Require SHA-256 checks for all five application downloads and the assembled source archive.",
+    "This inventory covers technical source delivery only. It does not certify legal compliance or physical-device acceptance."
+  ]
+}

@@ -12,6 +12,30 @@ public partial class MainViewModel
     public bool MonitorBarPinned { get; private set; } = true;
     public double MonitorBarOffset { get; private set; } = .5;
 
+    private readonly QuietAudioIndicator _micIndicator = new(), _systemIndicator = new();
+
+    // A missing meter reading is not proof of device loss. Only the recorder can report that.
+    public string? MicrophoneMonitorText => MonitorText(_microphoneMeterState, _microphoneVolumePercent, true);
+    public string? SystemMonitorText => MonitorText(_systemMeterState, _systemAudioVolumePercent, false);
+
+    private string? MonitorText(AudioMeterState state, int volume, bool microphone)
+    {
+        if (IsPaused || state == AudioMeterState.Paused) return Strings["AudioMeterPaused"];
+        if (IsRecording && (microphone ? LiveMicMuted : LiveSystemMuted)) return Strings["LiveMuted"];
+        if (UnverifiedInput(microphone) || state == AudioMeterState.Unavailable) return Strings["MonitorUnknown"];
+        if (volume == 0) return Strings["MonitorMuted"];
+        if (state == AudioMeterState.Silent)
+            return (microphone ? _micIndicator : _systemIndicator).ShowQuiet
+                ? Strings[microphone ? "MonitorLow" : "MonitorWaiting"] : null;
+        return state == AudioMeterState.Live ? null : "…";
+    }
+
+    private void NotifyMonitorMeters()
+    {
+        OnPropertyChanged(nameof(MicrophoneMonitorText));
+        OnPropertyChanged(nameof(SystemMonitorText));
+    }
+
     internal CaptureRegion? MonitorCaptureBounds => _actualCapture?.OutputBounds;
 
     internal PixelRect? GetMonitorBarDesktopBounds()

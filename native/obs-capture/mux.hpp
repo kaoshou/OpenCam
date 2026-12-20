@@ -38,7 +38,7 @@ class Mux {
         parameters->extradata_size = static_cast<int>(size);
     }
 public:
-    std::atomic<uint64_t> bytes{0}, frames{0};
+    std::atomic<uint64_t> bytes{0}, frames{0}, audioPackets{0};
     std::atomic<int64_t> mediaUs{0};
     std::atomic<bool> failed{false};
     void open(obs_output_t *output, uint32_t width, uint32_t height, uint32_t fps, bool includeAudio) {
@@ -107,6 +107,7 @@ public:
         int result = av_interleaved_write_frame(context, p); av_packet_free(&p);
         if (result < 0 || io->error) {failed = true; return;}
         if (packet->type == OBS_ENCODER_VIDEO) {++frames; mediaUs = end;}
+        else ++audioPackets;
     }
     void finish() {
         std::lock_guard<std::mutex> hold(mutex);

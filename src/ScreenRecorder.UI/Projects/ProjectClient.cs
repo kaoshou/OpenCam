@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using ScreenRecorder.UI.Localization;
 using System.Text.Json;
 using ScreenRecorder.Infrastructure.IPC;
 
@@ -20,7 +21,7 @@ public sealed class ProjectClient(Func<string, ProjectRequest, CancellationToken
         {
             var status = await SendOnceAsync("GetProjectStatus", new(), ct);
             if (status?.State.ServerInstanceId is not Guid instance)
-                return new(false, "Recorder status is unconfirmed.", ProjectSnapshot.Closed, Unconfirmed: true, OperationKnown: false);
+                return new(false, LanguageManager.Instance["ProjectUnconfirmed"], ProjectSnapshot.Closed, Unconfirmed: true, OperationKnown: false);
             _instanceId = instance;
         }
         request = request with { ServerInstanceId = _instanceId };
@@ -32,7 +33,7 @@ public sealed class ProjectClient(Func<string, ProjectRequest, CancellationToken
             result = await SendOnceAsync("GetProjectStatus", new() { OperationId = request.OperationId, ServerInstanceId = _instanceId }, ct);
             if (result?.OperationKnown == true) return result;
         }
-        return new(false, "Recorder status is unconfirmed. Query status before continuing.",
+        return new(false, LanguageManager.Instance["ProjectUnconfirmed"],
             result?.State ?? ProjectSnapshot.Closed, Unconfirmed: true, OperationKnown: false);
     }
 

@@ -22,6 +22,8 @@ const requiredAssets = [
   ['docs/images/preview_editor_enus.png', 'preview_editor_enus.png'],
   ['docs/images/preview_subtitles_zhtw.png', 'preview_subtitles_zhtw.png'],
   ['docs/images/preview_subtitles_enus.png', 'preview_subtitles_enus.png'],
+  ['docs/images/preview_live_audio_zhtw.png', 'preview_live_audio_zhtw.png'],
+  ['docs/images/preview_live_audio_enus.png', 'preview_live_audio_enus.png'],
   ['docs/images/preview_audio_zhtw.png', 'preview_audio_zhtw.png'],
   ['docs/images/preview_audio_enus.png', 'preview_audio_enus.png']
 ];

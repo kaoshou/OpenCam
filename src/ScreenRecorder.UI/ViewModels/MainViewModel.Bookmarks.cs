@@ -20,6 +20,7 @@ public partial class MainViewModel
         _hotkeyBindings=null;_annotationHotkeys.Clear();_annotationBindingsRequestedForRecording=false;
         IsRecordingHotkeyRegistered=false;IsBookmarkHotkeyRegistered=false;IsAnnotationHotkeyRegistered=false;
         _hotkeyInitializationError=Strings["HotkeyUnavailable"];ScreenAnnotationNotice=_hotkeyInitializationError;
+        OnPropertyChanged(nameof(IsRecordingHotkeyRegistered));
         OnPropertyChanged(nameof(IsBookmarkHotkeyRegistered));OnPropertyChanged(nameof(IsAnnotationHotkeyRegistered));OnPropertyChanged(nameof(ScreenAnnotationsTooltip));
     }
     private bool _addingBookmark;
@@ -57,6 +58,7 @@ public partial class MainViewModel
             requested.Add((9003, ResolveVirtualKey(settings.BookmarkHotkeyKey), settings.BookmarkHotkeyModifiers));
             if (!_hotkeyBindings.Apply(requested.ToArray())) { RegisterAnnotationHotkey(_annotationBindingsRequestedForRecording?_registeredSettings:null); return Strings["HotkeyUnavailable"]; }
             IsRecordingHotkeyRegistered=true;
+            OnPropertyChanged(nameof(IsRecordingHotkeyRegistered));
             IsBookmarkHotkeyRegistered = true;
             OnPropertyChanged(nameof(IsBookmarkHotkeyRegistered));
             if(!RegisterAnnotationHotkey(settings))

@@ -191,6 +191,13 @@ public class Program
                             }
                             return new IpcResponse { Success = false, ErrorMessage = "Invalid Payload" };
 
+                        case "SetLiveMix":
+                            var mix = JsonSerializer.Deserialize<LiveMix>(message.PayloadJson);
+                            var actual = mix == null ? null : await orchestrator.SetLiveMixAsync(mix, cts.Token);
+                            return new IpcResponse { Success = actual != null,
+                                ErrorMessage = actual == null ? "mix_unconfirmed" : null,
+                                DataJson = actual == null ? null : JsonSerializer.Serialize(actual) };
+
                         case "GetTelemetry":
                             var telemetry = orchestrator.GetTelemetry();
                             return new IpcResponse

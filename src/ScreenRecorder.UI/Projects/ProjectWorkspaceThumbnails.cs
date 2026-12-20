@@ -16,7 +16,7 @@ public sealed partial class ProjectWorkspaceViewModel
         _thumbnails.Clear(); _thumbnailFailures.Clear(); _visibleThumbnailClips = [];
         OnPropertyChanged(nameof(Thumbnails));
     }
-    public async Task PollThumbnailAsync()
+    public async Task PollThumbnailAsync(bool includeOffscreen = true)
     {
         // Preview and thumbnails share one media worker. Scrubbing has priority over background cards.
         if (IsPlayingPreview || IsScrubbingPreview || IsClipListCompact || !CanEdit || State.ProjectId is null ||
@@ -25,7 +25,7 @@ public sealed partial class ProjectWorkspaceViewModel
         {
             var state = State;
             var priority = new[] { SelectedClip?.Id ?? Guid.Empty }.Concat(_visibleThumbnailClips)
-                .Concat(TimelineClips.Select(c => c.ClipId)).Where(id => id != Guid.Empty).Distinct().Take(64).ToArray();
+                .Concat(includeOffscreen ? TimelineClips.Select(c => c.ClipId) : []).Where(id => id != Guid.Empty).Distinct().Take(64).ToArray();
             var next = priority.FirstOrDefault(id => !_thumbnails.ContainsKey(id) && !_thumbnailFailures.Contains(id));
             var span = TimelineClips.FirstOrDefault(c => c.ClipId == next);
             if (span is null) return;

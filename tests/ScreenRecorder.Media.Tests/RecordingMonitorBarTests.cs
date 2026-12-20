@@ -153,6 +153,53 @@ public class RecordingMonitorBarTests
     }
 
     [AvaloniaFact]
+    public void HiddenBarReturnsOnceForEachWarningLevelAndClearsOnRecovery()
+    {
+        var vm = new MainViewModel(forScreenshot: true)
+            { MonitorBarEnabled = true, RecordMicrophone = true, RecordSystemAudio = false };
+        var main = new MainWindow { DataContext = vm };
+        void Expect(string? key)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (key == null) Assert.Null(main.CurrentMonitorBar);
+            else Assert.Equal(vm.Strings[key], main.CurrentMonitorBar?.FindControl<TextBlock>("Alert")?.Text);
+        }
+        void Hide() => main.CurrentMonitorBar!.FindControl<Button>("HideBar")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        try
+        {
+            main.Show();
+            vm.IsRecording = true;
+            var live = new LiveMixStatus(new(Guid.NewGuid(),0,80,0,false,false),true,false,true,true,false,40,60,1000);
+            vm.AcceptLiveAudio(live, 0);
+            Dispatcher.UIThread.RunJobs();
+            Hide();
+            var stalled = live with { Writing = false, Issue = OutputIssue.File };
+            vm.AcceptLiveAudio(stalled, 3000);
+            Expect("LiveFileStalled");
+            Hide();
+            vm.AcceptLiveAudio(stalled, 12000);
+            Expect(null);
+            vm.AcceptLiveAudio(stalled, 13000);
+            Expect("LiveProgressLong");
+            vm.AcceptLiveAudio(live with { Frames = 41 }, 14000);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(main.CurrentMonitorBar!.FindControl<TextBlock>("Alert")!.IsVisible);
+            var quiet = new AudioLevelsSnapshot(new(AudioMeterState.Off,0,0), new(AudioMeterState.Silent,0,0));
+            for (int i = 0; i <= 30; i++) vm.ApplyAudioLevels(quiet, TimeSpan.FromSeconds(i));
+            Expect("MicrophoneSilenceReminderTitle");
+            Hide();
+            for (int i = 31; i < 120; i++) vm.ApplyAudioLevels(quiet, TimeSpan.FromSeconds(i));
+            Expect(null);
+            vm.ApplyAudioLevels(quiet, TimeSpan.FromSeconds(120));
+            Expect("LiveMicQuietLong");
+            vm.MicrophoneSilenceReminderEnabled = false;
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(main.CurrentMonitorBar!.FindControl<TextBlock>("Alert")!.IsVisible);
+        }
+        finally { vm.IsRecording = false; main.Close(); }
+    }
+
+    [AvaloniaFact]
     public void RepositioningDoesNotEnumerateCaptureDevicesAgain()
     {
         var vm = new MainViewModel(forScreenshot: true);

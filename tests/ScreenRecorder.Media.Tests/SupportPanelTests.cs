@@ -15,6 +15,7 @@ public sealed class SupportPanelTests
 {
     [AvaloniaTheory]
     [InlineData(AppLanguage.ZhTw)] [InlineData(AppLanguage.EnUs)] [InlineData(AppLanguage.JaJp)]
+    [InlineData(AppLanguage.ZhCn)]
     public void SettingsAndAboutExposeLocalizedSupportWithoutStartingExternalActions(AppLanguage language)
     {
         var old = LanguageManager.Instance.CurrentLanguage; LanguageManager.Instance.CurrentLanguage = language;

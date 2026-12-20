@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using ScreenRecorder.Core.Localization;
 namespace ScreenRecorder.Core.Projects;
 
 public sealed record ProjectInsertionAnchor(Guid ProjectId, long Revision, long TimelineTicks, Guid? ClipId, long? SourcePts);
@@ -18,7 +19,11 @@ public static class ProjectInsertion
         return new(project.ProjectId, project.Revision, timelineTicks, point?.ClipId, point?.SourcePts);
     }
 
-    public static RecordingProject Apply(RecordingProject project, ProjectInsertionAnchor anchor, ProjectSource source, Guid operationId)
+    public static string DefaultClipName(AppLanguage language, int number) =>
+        new LocalizationService { CurrentLanguage = language }.GetFormatted("DefaultClipName", number);
+
+    public static RecordingProject Apply(RecordingProject project, ProjectInsertionAnchor anchor, ProjectSource source,
+        Guid operationId, AppLanguage language = AppLanguage.EnUs)
     {
         if (anchor != Anchor(project, anchor.TimelineTicks))
             throw new InvalidOperationException("Insertion anchor changed. New media is retained; no guessed insertion was applied.");
@@ -41,7 +46,7 @@ public static class ProjectInsertion
             else if (index > 0 && clips[index - 1].GroupId == clip.GroupId)
                 group = clip.GroupId;
         }
-        var inserted = new ProjectClip { Id = source.Id, SourceId = source.Id, Name = $"Clip {clips.Length + 1}",
+        var inserted = new ProjectClip { Id = source.Id, SourceId = source.Id, Name = DefaultClipName(language, clips.Length + 1),
             InPts = source.Timing.StartPts, OutPts = checked(source.Timing.StartPts + source.Timing.DurationTs), GroupId = group };
         var next = project with { Revision = checked(project.Revision + 1), Sources = project.Sources.Add(source),
             SchemaVersion = source.Pointer != null ? Math.Max(5, project.SchemaVersion) : project.SchemaVersion,

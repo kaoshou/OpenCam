@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using ScreenRecorder.Core.Localization;
 using System.Text;
 using System.Text.Json;
 using ScreenRecorder.Core.Projects;
@@ -7,7 +8,7 @@ namespace ScreenRecorder.Infrastructure.Projects;
 
 public sealed record SegmentCommitIntent(Guid OperationId, Guid SourceId, string SessionId,
     string RelativePath, long ExpectedRevision, string Status = "pending", int? CaptureFps = null,
-    bool EditablePointerEnabled = false);
+    bool EditablePointerEnabled = false, AppLanguage InterfaceLanguage = AppLanguage.EnUs);
 
 /// <summary>Durable intent ledger; the manifest and its operation IDs resolve incomplete commits.</summary>
 public sealed class ProjectWriteJournal

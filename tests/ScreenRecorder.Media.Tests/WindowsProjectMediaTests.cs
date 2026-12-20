@@ -20,7 +20,10 @@ public sealed class WindowsProjectMediaTests
             await File.WriteAllBytesAsync(path, expected);
             var helper = Path.Combine(AppContext.BaseDirectory, "probe-child", "ScreenRecorder.TestChild.exe");
             Assert.True(File.Exists(helper));
-            var job = ProjectMediaJob.ExtractFrame(0, new(1, 1000), 512, 1024);
+            // Use the long-running watchdog path so the parent queries the
+            // inherited input while the test child copies it in small blocks.
+            var job = ProjectMediaJob.VerifyImport(expected.Length);
+            Assert.True(job.IsLongRunning);
             // Test-only child mode; production retains the closed, validated operation set.
             typeof(ProjectMediaJob).GetField("_exportArguments", System.Reflection.BindingFlags.NonPublic |
                 System.Reflection.BindingFlags.Instance)!.SetValue(job, new[] { "fd-copy" });

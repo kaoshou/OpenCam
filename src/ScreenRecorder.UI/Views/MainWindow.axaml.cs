@@ -169,7 +169,8 @@ public partial class MainWindow : Window
     private void OnIdentificationViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(MainViewModel.IsRecording) or nameof(MainViewModel.IsPaused) or nameof(MainViewModel.IsPreparing)
-            or nameof(MainViewModel.StatusMessage) or nameof(MainViewModel.MonitorBarEnabled) or nameof(MainViewModel.MonitorAlert) or nameof(MainViewModel.IsMicrophoneSilenceWarningActive))
+            or nameof(MainViewModel.StatusMessage) or nameof(MainViewModel.MonitorBarEnabled) or nameof(MainViewModel.LiveAudioWarning) or nameof(MainViewModel.MonitorAlert) or nameof(MainViewModel.IsMicrophoneSilenceWarningActive)
+            or nameof(MainViewModel.IsMicrophoneSilenceProlonged))
             QueueMonitorUpdate();
         if (e.PropertyName is nameof(MainViewModel.MonitorCaptureBounds) or nameof(MainViewModel.SelectedMonitor) or nameof(MainViewModel.IsCustomRegion)
             or nameof(MainViewModel.RegionX) or nameof(MainViewModel.RegionY) or nameof(MainViewModel.RegionWidth) or nameof(MainViewModel.RegionHeight))
@@ -464,7 +465,7 @@ public partial class MainWindow : Window
             {
                 var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
                 {
-                    Title = "選擇錄影檔案存放資料夾",
+                    Title = vm.Strings["OutputFolderPickerTitle"],
                     AllowMultiple = false
                 });
 
@@ -542,11 +543,17 @@ public partial class MainWindow : Window
         await OpenSettingsWindowAsync(initialTabIndex: 1);
     }
 
+    private bool _settingsWindowOpen;
+
     private async Task OpenSettingsWindowAsync(int initialTabIndex)
     {
-        if (DataContext is MainViewModel vm && vm.CanEditRecordingSettings)
+        if (_settingsWindowOpen || DataContext is not MainViewModel vm || !vm.CanEditRecordingSettings) return;
+        _settingsWindowOpen = true;
+        try
         {
-            var settingsVm = new SettingsViewModel(vm.SettingsService);
+            await vm.FlushPendingUserSettingsAsync();
+            if (!vm.CanEditRecordingSettings) return;
+            using var settingsVm = new SettingsViewModel(vm.SettingsService) { UsesRecordingContent = vm.UsesRecordingContent };
             settingsVm.TryApplyHotkeys = vm.TryApplyHotkeys;
             settingsVm.CanEditCaptureMode = vm.CanEditRecordingSettings;
             System.ComponentModel.PropertyChangedEventHandler captureGuard = (_, e) =>
@@ -555,16 +562,18 @@ public partial class MainWindow : Window
                     settingsVm.CanEditCaptureMode = vm.CanEditRecordingSettings;
             };
             await settingsVm.LoadSettingsAsync();
+            if (!IsVisible || !vm.CanEditRecordingSettings) return;
             settingsVm.SelectedTabIndex = initialTabIndex;
 
             var settingsWindow = new SettingsWindow(settingsVm);
             settingsVm.SettingsSaved += (updatedSettings) =>
             {
-                vm.ApplyNewSettings(updatedSettings);
+                vm.ApplyNewSettings(updatedSettings, alreadyCommitted: true);
             };
             vm.PropertyChanged += captureGuard;
             try { await settingsWindow.ShowDialog(this); }
             finally { vm.PropertyChanged -= captureGuard; }
         }
+        finally { _settingsWindowOpen = false; }
     }
 }

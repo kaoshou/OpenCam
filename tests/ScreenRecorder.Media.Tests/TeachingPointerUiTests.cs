@@ -40,9 +40,11 @@ public class TeachingPointerUiTests
     [InlineData(AppLanguage.ZhTw, false)]
     [InlineData(AppLanguage.EnUs, false)]
     [InlineData(AppLanguage.JaJp, false)]
+    [InlineData(AppLanguage.ZhCn, false)]
     [InlineData(AppLanguage.ZhTw, true)]
     [InlineData(AppLanguage.EnUs, true)]
     [InlineData(AppLanguage.JaJp, true)]
+    [InlineData(AppLanguage.ZhCn, true)]
     public void TeachingPointerMenuRespectsDesktopAndPreservesModeAcrossLanguages(AppLanguage language, bool wayland)
     {
         // The assembly disables parallelization; restore process-wide session hints.
@@ -151,6 +153,7 @@ public class TeachingPointerUiTests
     [InlineData(AppLanguage.ZhTw)]
     [InlineData(AppLanguage.EnUs)]
     [InlineData(AppLanguage.JaJp)]
+    [InlineData(AppLanguage.ZhCn)]
     public void TeachingSelectorsFitNarrowMainWindowAndKeepSelectedStyle(AppLanguage language)
     {
         var vm=new MainViewModel(forScreenshot:true);var original=vm.Strings.CurrentLanguage;

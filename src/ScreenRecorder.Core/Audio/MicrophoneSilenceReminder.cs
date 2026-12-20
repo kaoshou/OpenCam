@@ -6,6 +6,7 @@ namespace ScreenRecorder.Core.Audio;
 /// <summary>Advisory only; never controls recording or retains audio.</summary>
 public sealed class MicrophoneSilenceReminder
 {
+    public bool Prolonged { get; private set; }
     private TimeSpan? _silentSince;
     private TimeSpan? _lastObservation;
 
@@ -22,11 +23,14 @@ public sealed class MicrophoneSilenceReminder
             elapsed - previous > TimeSpan.FromSeconds(1))
             _silentSince = elapsed;
         _lastObservation = elapsed;
-        return elapsed - _silentSince!.Value >= TimeSpan.FromSeconds(30);
+        var duration = elapsed - _silentSince!.Value;
+        Prolonged = duration >= TimeSpan.FromMinutes(2);
+        return duration >= TimeSpan.FromSeconds(30);
     }
 
     public void Reset()
     {
+        Prolonged = false;
         _silentSince = null;
         _lastObservation = null;
     }

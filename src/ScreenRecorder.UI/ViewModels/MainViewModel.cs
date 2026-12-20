@@ -74,8 +74,8 @@ public partial class MainViewModel : ObservableObject
 
     public IReadOnlyList<AudioWaveformBar> SystemWaveformBars => _systemWaveform.Bars;
     public IReadOnlyList<AudioWaveformBar> MicrophoneWaveformBars => _microphoneWaveform.Bars;
-    public string SystemAudioMeterStateText => MeterStateText(_systemMeterState);
-    public string MicrophoneMeterStateText => MeterStateText(_microphoneMeterState);
+    public string SystemAudioMeterStateText => LiveSystemMuted ? Strings["LiveMuted"] : MeterStateText(_systemMeterState);
+    public string MicrophoneMeterStateText => LiveMicMuted ? Strings["LiveMuted"] : MeterStateText(_microphoneMeterState);
 
     private string MeterStateText(AudioMeterState state) => Strings[state switch
     {
@@ -263,7 +263,7 @@ public partial class MainViewModel : ObservableObject
         IsPreparing,
         IsRecovering);
     public bool CanStopRecording => !IsProjectWorkspaceOpen && (_startupStatusUnconfirmed || (_content?.CanStop ?? true)) && (IsRecording || IsPaused) && !IsPreparing;
-    public bool CanPauseOrResume => !IsProjectWorkspaceOpen && (_content is null || _content.CanPause || _content.CanResume) && (IsRecording || IsPaused) && !IsPreparing && !_startupStatusUnconfirmed;
+    public bool CanPauseOrResume => !_sending && !IsProjectWorkspaceOpen && (_content is null || _content.CanPause || _content.CanResume) && (IsRecording || IsPaused) && !IsPreparing && !_startupStatusUnconfirmed;
     public bool CanRecoverSessions => !IsProjectWorkspaceOpen && CanRecoverSessionsForState(
         IsRecording,
         IsPaused,
@@ -397,10 +397,12 @@ public partial class MainViewModel : ObservableObject
 
     public string TimerForeground => IsPaused ? "#F59E0B" : (IsRecording ? "#34D399" : "#475569");
 
-    public string StatusBadgeColor => IsPaused ? "#F59E0B" : (IsRecording ? "#10B981" : "#64748B");
-    public string StatusBadgeBoxShadow => IsPaused ? "0 0 8 #F59E0B" : (IsRecording ? "0 0 8 #10B981" : "0 0 0 #00000000");
-    public string StatusBadgeTextColor => IsPaused ? "#FBBF24" : (IsRecording ? "#34D399" : "#94A3B8");
-    public string StatusBadgeText => IsPaused ? Strings["StatusPaused"] : (IsRecording ? Strings["StatusRecording"] : Strings["StatusIdle"]);
+    public string StatusBadgeColor => IsPaused || LiveNeedsCheck || LiveVideoOnly ? "#F59E0B" : (IsRecording ? "#10B981" : "#64748B");
+    public string StatusBadgeBoxShadow => IsPaused || LiveNeedsCheck || LiveVideoOnly ? "0 0 8 #F59E0B" : (IsRecording ? "0 0 8 #10B981" : "0 0 0 #00000000");
+    public string StatusBadgeTextColor => IsPaused || LiveNeedsCheck || LiveVideoOnly ? "#FBBF24" : (IsRecording ? "#34D399" : "#94A3B8");
+    public string StatusBadgeText => IsPaused ? Strings["StatusPaused"] :
+        LiveNeedsCheck ? Strings["LiveChecking"] : LiveVideoOnly ? Strings["LiveVideoOnly"] :
+        Strings[IsRecording ? "StatusRecording" : "StatusIdle"];
 
     public static string FormatHotkey(uint modifiers, string key)
     {
@@ -491,6 +493,8 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnIsRecordingChanged(bool value)
     {
+        _recordingMicId = value && RecordMicrophone ? SelectedMicrophone?.Id : null;
+        ResetLiveAudio();
         ResetMicrophoneSilenceReminder();
         OnPropertyChanged(nameof(CanOpenContentEditor));
         OnPropertyChanged(nameof(CanStartRecording));
@@ -516,6 +520,7 @@ public partial class MainViewModel : ObservableObject
     partial void OnIsPausedChanged(bool value)
     {
         ResetMicrophoneSilenceReminder();
+        NotifyMonitorMeters();
         OnPropertyChanged(nameof(CanOpenContentEditor));
         OnPropertyChanged(nameof(CanStartRecording));
         OnPropertyChanged(nameof(CanStopRecording));
@@ -539,6 +544,7 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnIsPreparingChanged(bool value)
     {
+        NotifyLiveAudio();
         OnPropertyChanged(nameof(CanOpenContentEditor));
         if (value && !IsRecording && !IsPaused) { SetActualEncoder(null); SetActualCapture(null); }
         OnPropertyChanged(nameof(CanStartRecording));
@@ -627,12 +633,18 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnRecordSystemAudioChanged(bool value)
     {
+        OnPropertyChanged(nameof(NoSelectedAudio));
+        OnPropertyChanged(nameof(CanSwitchSources));
         PersistUserSettings();
         if (IsPaused) SetMeterStatesForPausedSelection();
     }
 
     partial void OnRecordMicrophoneChanged(bool value)
     {
+        OnPropertyChanged(nameof(NoSelectedAudio));
+        OnPropertyChanged(nameof(CanSwitchSources));
+        OnPropertyChanged(nameof(ShowMicRetry));
+        OnPropertyChanged(nameof(CanRetryMicrophone));
         ResetMicrophoneSilenceReminder();
         OnPropertyChanged(nameof(CanSelectMicrophone));
         PersistUserSettings();
@@ -641,6 +653,9 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnSelectedMicrophoneChanged(AudioDeviceOption? value)
     {
+        OnPropertyChanged(nameof(CanSwitchSources));
+        OnPropertyChanged(nameof(ShowMicRetry));
+        OnPropertyChanged(nameof(CanRetryMicrophone));
         ResetMicrophoneSilenceReminder();
         PersistUserSettings();
     }
@@ -650,6 +665,7 @@ public partial class MainViewModel : ObservableObject
     public RecordingConfiguration BuildProjectConfiguration() => ApplyRuntimeSettings(new RecordingConfiguration
     {
         ProjectName = NextProjectName,
+        InterfaceLanguage = Strings.CurrentLanguage,
         WindowsCaptureMode = OperatingSystem.IsWindows() ? _windowsCaptureMode : WindowsCaptureMode.CompatibleGdi,
         NativeCaptureEnabled = !OperatingSystem.IsWindows() && _nativeCaptureEnabled,
         EditablePointerEnabled = false,
@@ -782,9 +798,19 @@ public partial class MainViewModel : ObservableObject
                                   telemetry.IsEncoderHealthy == false;
         if (hasConfirmedFailure && !string.IsNullOrWhiteSpace(telemetry.HealthWarning))
         {
-            return LanguageManager.Instance.GetFormatted(
-                "StatusRecorderHealthWarning",
-                telemetry.HealthWarning);
+            var strings = LanguageManager.Instance;
+            var message = telemetry.HealthWarning switch
+            {
+                RecorderTelemetry.AudioDeviceLostWarning => strings["MonitorDeviceLost"],
+                RecorderTelemetry.AudioSamplesMissingWarning => strings[(telemetry.IsMicrophoneHealthy, telemetry.IsSystemAudioHealthy) switch
+                {
+                    (false, not false) => "MonitorMicrophoneMissing",
+                    (not false, false) => "MonitorSystemMissing",
+                    _ => "MonitorAudioMissing"
+                }],
+                _ => telemetry.HealthWarning
+            };
+            return strings.GetFormatted("StatusRecorderHealthWarning", message);
         }
 
         if (telemetry.IsCursorEffectHealthy == false && telemetry.State == RecordingState.Recording)
@@ -980,7 +1006,21 @@ public partial class MainViewModel : ObservableObject
 
     private void OnLanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
+        // LanguageManager also raises indexer and derived-property notifications.
+        // Only the language itself requires rebuilding device choices.
+        if (args.PropertyName != nameof(LanguageManager.CurrentLanguage)) return;
+        var loading = _isLoadingSettings;
+        _isLoadingSettings = true;
+        try { RefreshLanguageLabels(); }
+        finally { _isLoadingSettings = loading; }
+    }
+
+    private void RefreshLanguageLabels()
+    {
         OnPropertyChanged(nameof(Strings));
+        OnPropertyChanged(nameof(CurrentRecordingProjectName));
+        OnPropertyChanged(nameof(CurrentRecordingProjectDetails));
+        OnPropertyChanged(nameof(PreparationBadgeText));
         OnPropertyChanged(nameof(CurrentTargetSummary));
         OnPropertyChanged(nameof(CustomRegionDisplayText));
         RefreshHotkeyTooltips();
@@ -988,6 +1028,7 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(SystemAudioLabel));
         OnPropertyChanged(nameof(SystemAudioMeterStateText));
         OnPropertyChanged(nameof(MicrophoneMeterStateText));
+        NotifyMonitorMeters();
         OnPropertyChanged(nameof(VersionLabelText));
         OnPropertyChanged(nameof(VersionAndAboutText));
         OnPropertyChanged(nameof(ActualEncoderText));
@@ -1012,7 +1053,7 @@ public partial class MainViewModel : ObservableObject
             _webPlayerLanguages = s.WebPlayerLanguages;
             _recordingPreflightMode = s.RecordingPreflightMode;
             RecentProjectPaths = (s.RecentProjectPaths ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).Distinct().Take(20).ToList();
-            SelectedFps = s.Fps;
+            SelectedFps = FpsOptions.Contains(s.Fps) ? s.Fps : 20;
             RecordSystemAudio = SupportsSystemAudio && s.RecordSystemAudio;
             RecordMicrophone = s.RecordMicrophone;
             _systemAudioVolumePercent = s.SystemAudioVolumePercent;
@@ -1284,10 +1325,26 @@ public partial class MainViewModel : ObservableObject
     private static bool NormalizeNativeCapturePreference(bool requested) => !OperatingSystem.IsWindows() &&
         (requested || OperatingSystem.IsMacOS() && RecordingBuildProfile.NativeOnlyTest);
 
-    public void ApplyNewSettings(UserSettings newSettings)
+    public void ApplyNewSettings(UserSettings newSettings, bool alreadyCommitted = false)
+    {
+        var loading = _isLoadingSettings;
+        _isLoadingSettings = true;
+        try { ApplyPreferenceValues(newSettings); }
+        finally { _isLoadingSettings = loading; }
+        // The modal dialog already registered the shortcuts and committed its complete snapshot.
+        if (!alreadyCommitted)
+        {
+            RegisterHotkeys(newSettings);
+            PersistUserSettings();
+        }
+        RefreshHotkeyTooltips();
+    }
+
+    private void ApplyPreferenceValues(UserSettings newSettings)
     {
         _systemAudioVolumePercent = newSettings.SystemAudioVolumePercent;
         _microphoneVolumePercent = newSettings.MicrophoneVolumePercent;
+        NotifyMonitorMeters();
         _newProjectAutoExport = newSettings.AutoExportRecordingOnStop;
         OnPropertyChanged(nameof(AutoExportRecordingOnStop));
         ApplyAnnotationSettings(newSettings);
@@ -1314,9 +1371,6 @@ public partial class MainViewModel : ObservableObject
         MinimizeOnRecord = newSettings.MinimizeOnRecord;
 
         Strings.CurrentLanguage = newSettings.Language;
-        RegisterHotkeys(newSettings);
-        PersistUserSettings();
-        RefreshHotkeyTooltips();
     }
 
     private static int ResolveVirtualKey(string keyName)
@@ -1457,6 +1511,7 @@ public partial class MainViewModel : ObservableObject
 
             var config = ApplyRuntimeSettings(new RecordingConfiguration
             {
+                InterfaceLanguage = Strings.CurrentLanguage,
                 WindowsCaptureMode = OperatingSystem.IsWindows() ? _windowsCaptureMode : WindowsCaptureMode.CompatibleGdi,
                 NativeCaptureEnabled = !OperatingSystem.IsWindows() && _nativeCaptureEnabled,
                 Fps = SelectedFps,
@@ -1484,6 +1539,7 @@ public partial class MainViewModel : ObservableObject
             var checkedConfiguration = await CheckBeforeRecordingAsync(config, false);
             if (checkedConfiguration is null) return;
             config = checkedConfiguration;
+            _holdMic = _holdSystem = SessionMute.Off;
             await ApplyPreflightAudioSelectionAsync(config);
 
             // macOS native audio may need two FFmpeg startup attempts (hardware
@@ -1573,6 +1629,7 @@ public partial class MainViewModel : ObservableObject
                 var checkedConfiguration = await CheckBeforeRecordingAsync(BuildProjectConfiguration(), true);
                 if (checkedConfiguration is null) return;
                 await ApplyPreflightAudioSelectionAsync(checkedConfiguration);
+                ApplySessionMute(checkedConfiguration);
 
                 // Send one authoritative snapshot immediately before resume.
                 // This avoids racing fire-and-forget updates when the user
@@ -1933,8 +1990,11 @@ public partial class MainViewModel : ObservableObject
         ResetMicrophoneSilenceReminder();
         Interlocked.Increment(ref _audioMeterGeneration);
         _audioMeterTimer.Stop();
+        _micIndicator.Update(false, false, default);
+        _systemIndicator.Update(false, false, default);
         _systemMeterState = AudioMeterState.Off;
         _microphoneMeterState = AudioMeterState.Off;
+        NotifyMonitorMeters();
         _systemWaveform.Clear();
         _microphoneWaveform.Clear();
         NotifyAudioMeterChanged();
@@ -2045,6 +2105,7 @@ public partial class MainViewModel : ObservableObject
 
     private async void OnTelemetryTimerTick(object? sender, EventArgs e)
     {
+        if (IsRecording && !IsPreparing && Environment.TickCount64 - _lastLive >= 3000) AcceptLiveAudio(null);
         if (Interlocked.Exchange(ref _telemetryPollInFlight, 1) == 1)
         {
             return;
@@ -2072,6 +2133,7 @@ public partial class MainViewModel : ObservableObject
 
     internal async Task QueryTelemetryAsync()
     {
+        var epoch = _liveEpoch;
         if (_content is not null)
         {
             // Lifecycle owns the command channel during start/pause/stop. Avoid
@@ -2084,17 +2146,19 @@ public partial class MainViewModel : ObservableObject
             if (!IsRecording && !IsPaused) { UpdateDiskSpaceRemaining(); return; }
             // Capture telemetry supplies meters and health, never overwrites project ownership.
             var projectResponse = await _ipcClient.SendCommandAsync("GetTelemetry", new { }, timeoutMs: 1500);
+            if (epoch != _liveEpoch) return;
             if (projectResponse.Success && !string.IsNullOrEmpty(projectResponse.ErrorMessage))
             {
                 var value = JsonSerializer.Deserialize<RecorderTelemetry>(projectResponse.ErrorMessage);
                 if (value is not null)
                 {
+                    AcceptLiveAudio(value.State == RecordingState.Recording ? value.LiveAudio : null);
                     ApplyEncoderTelemetry(value);
                     // Both clocks were sampled together in the project snapshot above.
                     if (!string.IsNullOrEmpty(value.SessionId))
                         FileSizeText = $"{value.CurrentFileSizeBytes / (1024.0 * 1024.0):F1} MB";
                     UpdateDiskSpaceRemaining();
-                    StatusMessage = ResolveRecorderHealthStatus(value, StatusMessage);
+                    StatusMessage = ResolveRecorderHealthStatus(value, LiveAudioWarning ?? StatusMessage);
                 }
             }
             return;
@@ -2109,6 +2173,8 @@ public partial class MainViewModel : ObservableObject
                 var telemetry = JsonSerializer.Deserialize<RecorderTelemetry>(response.ErrorMessage);
                 if (telemetry != null)
                 {
+                    if (epoch != _liveEpoch) return;
+                    AcceptLiveAudio(telemetry.State == RecordingState.Recording ? telemetry.LiveAudio : null);
                     ApplyEncoderTelemetry(telemetry);
                     _telemetryFailures = 0;
                     if (_startupStatusUnconfirmed)
@@ -2255,7 +2321,7 @@ public partial class MainViewModel : ObservableObject
         var recorderExe = Environment.ProcessPath;
         if (string.IsNullOrEmpty(recorderExe) || !File.Exists(recorderExe))
         {
-            throw new Exception("無法取得主程式路徑。");
+            throw new Exception(Strings["RecorderPathUnavailable"]);
         }
 
         var psi = new System.Diagnostics.ProcessStartInfo
@@ -2291,7 +2357,7 @@ public partial class MainViewModel : ObservableObject
         }
 
         try { _recorderProcess?.Kill(true); } catch { }
-        throw new Exception("啟動背景引擎超時，請檢查防毒軟體或重試。");
+        throw new Exception(Strings["RecorderEngineTimeout"]);
     }
 
     public void Cleanup()

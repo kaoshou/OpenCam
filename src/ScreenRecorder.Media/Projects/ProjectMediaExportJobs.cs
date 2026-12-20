@@ -89,6 +89,19 @@ public sealed partial class ProjectMediaJob
             $"color=c=black:s={canvas.Width}x{canvas.Height}:r={fps}," + (rgbCanvas ? "format=rgba," : "") + $"trim=end_frame={count}[bg];" +
             $"[bg][v]overlay=x=(W-w)/2+W*{Number(clip.PositionX / 100)}:y=(H-h)/2+H*{Number(clip.PositionY / 100)}:shortest=1:eof_action=endall" +
             (rgbCanvas ? ":format=rgb" : "") + "[out]";
+        // A cut between keyframes still needs decoding. With no spatial effects
+        // the existing fps/trim grid can feed the encoder without a second
+        // full-size black layer, scaling twice and overlaying each frame.
+        var plain = !preview && !rgbCanvas && gif is null && clip is
+            { Crop: 0, Scale: 1, PositionX: 0, PositionY: 0 } &&
+            part.Source.Width == canvas.Width && part.Source.Height == canvas.Height;
+        if (plain)
+            filter = $"[0:v:0]trim=start_pts={clip.InPts}:end_pts={clip.OutPts}," +
+                $"setpts=PTS-({origin}+{Number(phase)})/TB," +
+                $"scale={canvas.Width}:{canvas.Height}:force_original_aspect_ratio=decrease:force_divisible_by=2," +
+                $"pad={canvas.Width}:{canvas.Height}:(ow-iw)/2:(oh-ih)/2:color=black," +
+                $"fps=fps={fps}:start_time=0:round=up,tpad=stop_mode=clone:stop_duration=1," +
+                $"trim=start_frame={skipFrames}:end_frame={part.EndFrame - part.StartFrame},setpts=PTS-STARTPTS,setsar=1[out]";
         if (gif is not null)
         {
             var size = GifTiming.OutputSize(canvas, gif);
@@ -115,14 +128,17 @@ public sealed partial class ProjectMediaJob
             return job;
         }
         job._exportArguments = [..job.InputArguments(), "-filter_complex_threads", "1", "-filter_complex", filter,
-            "-map", "[out]", "-an", "-sn", "-dn",
+            // Keep the raw H.264 timing in agreement with the canvas. With
+            // filters, FFmpeg 7 can otherwise signal 25 fps on a 20 fps edit.
+            "-map", "[out]", "-an", "-sn", "-dn", "-fps_mode", "cfr", "-r", fps,
             "-frames:v", count.ToString(CultureInfo.InvariantCulture), "-c:v", "libx264", "-preset", "veryfast", "-crf", videoCrf.ToString(CultureInfo.InvariantCulture),
-            "-bf", "0", "-pix_fmt", "yuv420p", "-threads", "2", "-f", "h264", "pipe:1"];
+            "-bf", "0", "-pix_fmt", "yuv420p", "-threads",
+            (plain ? Math.Clamp(Environment.ProcessorCount - 1, 2, 8) : 2).ToString(CultureInfo.InvariantCulture), "-f", "h264", "pipe:1"];
         return job;
     }
 
     /// <summary>Stereo PCM with common video origin, volume and clip-relative fades; never per-clip AAC.</summary>
-    public static ProjectMediaJob RenderClipAudio(ProjectRenderPlan plan, int index)
+    private static string ClipAudioFilter(ProjectRenderPlan plan, int index, int input)
     {
         var part = plan.Clips[index];
         var clip = part.Clip;
@@ -134,7 +150,7 @@ public sealed partial class ProjectMediaJob
         var phase = (decimal)part.StartAudioSample / 48000 - (decimal)part.ExactStart.Numerator / (decimal)part.ExactStart.Denominator;
         var end = Seconds(clip.OutPts, part.Source.Timing.TimeBase);
         var filter = part.Source.AudioCodec is not null && !clip.Muted
-            ? $"[0:a:0]atrim=start={Number(origin)}:end={end},asetpts=PTS-({Number(origin + phase)})/TB," +
+            ? $"[{input}:a:0]atrim=start={Number(origin)}:end={end},asetpts=PTS-({Number(origin + phase)})/TB," +
                 $"aresample=48000:first_pts=0,aformat=sample_fmts=flt:channel_layouts=stereo,volume={Number(clip.Volume)}"
             : "anullsrc=r=48000:cl=stereo";
         long FadeBoundary(ProjectExactTime boundary, long deltaTicks) => new ProjectExactTime(
@@ -147,10 +163,33 @@ public sealed partial class ProjectMediaJob
             var start = Math.Max(0, FadeBoundary(part.ExactEnd, -clip.FadeOutTicks));
             filter += $",afade=t=out:ss={start}:ns={Math.Max(1, count - start)}";
         }
-        filter += $",apad=whole_len={count},atrim=end_sample={count}[a]";
-        var job = new ProjectMediaJob(clip.InPts, part.Source.Timing.TimeBase, 0, 0)
-        { RequiresOutput = true, IsLongRunning = true, OutputLimit = checked(count * 8), ExactLength = checked(count * 8) };
-        job._exportArguments = [..job.InputArguments(), "-filter_complex", filter, "-map", "[a]", "-vn", "-sn", "-dn",
+        return filter + $",apad=whole_len={count},atrim=end_sample={count}";
+    }
+
+    public static ProjectMediaJob RenderClipAudio(ProjectRenderPlan plan, int index)
+        => ClipPcmJob(plan, index, streamWholeClip: false);
+
+    // Read from the beginning so the decoder sees pre-roll packets before the
+    // first video PTS. The bounded stdout consumer appends directly to one file.
+    public static ProjectMediaJob StreamWholeClipAudio(ProjectRenderPlan plan, int index)
+        => ClipPcmJob(plan, index, streamWholeClip: true);
+
+    private static ProjectMediaJob ClipPcmJob(ProjectRenderPlan plan, int index, bool streamWholeClip)
+    {
+        var part = plan.Clips[index];
+        var clip = part.Clip;
+        var count = part.EndAudioSample - part.StartAudioSample;
+        var filter = ClipAudioFilter(plan, index, 0) + "[a]";
+        // Retain decoder preroll when a cut lands on a seek point. Starting at
+        // the cut itself can silence the first AAC frame after a resume.
+        var clock = part.Source.Timing.TimeBase;
+        var preroll = (long)Math.Ceiling((decimal)clock.Denominator / clock.Numerator);
+        var seek = Math.Max(0, clip.InPts - preroll);
+        var job = new ProjectMediaJob(seek, clock, 0, 0)
+        { RequiresOutput = !streamWholeClip, IsLongRunning = true, OutputLimit = checked(count * 8), ExactLength = checked(count * 8) };
+        job._exportArguments = [..job.InputArguments(seek: !streamWholeClip && seek > 0),
+            ..(streamWholeClip ? new[] { "-xerror" } : Array.Empty<string>()),
+            "-filter_complex", filter, "-map", "[a]", "-vn", "-sn", "-dn",
             "-ac", "2", "-ar", "48000", "-c:a", "pcm_f32le", "-f", "f32le", "pipe:1"];
         return job;
     }
@@ -166,7 +205,7 @@ public sealed partial class ProjectMediaJob
             "-protocol_whitelist", "fd,pipe", "-r", $"{plan.Canvas.Fps.Numerator}/{plan.Canvas.Fps.Denominator}",
             "-f", "h264", "-i", "fd:", "-protocol_whitelist", "fd,pipe", "-f", "f32le", "-ar", "48000", "-ac", "2",
             "-fd", "3", "-i", "fd:", "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
-            "-b:a", "192k", "-threads", "2", "-f", "mp4", "-fd", "1", "fd:"];
+            "-aac_coder", "fast", "-aac_ms", "0", "-b:a", "192k", "-threads", "2", "-f", "mp4", "-fd", "1", "fd:"];
         return job;
     }
 
@@ -174,7 +213,7 @@ public sealed partial class ProjectMediaJob
     {
         var job = new ProjectMediaJob(0, new(1, 1), 0, 0)
         { IsProbe = true, IsLongRunning = true, OutputLimit = MaximumDiagnosticBytes };
-        job._exportArguments = ["-v", "error", "-protocol_whitelist", "fd,pipe", "-count_frames",
+        job._exportArguments = ["-v", "error", "-protocol_whitelist", "fd,pipe", ..Mp4ScanOptions, "-count_frames",
             "-show_entries", "stream=codec_type,codec_name,width,height,sample_rate,channels,nb_read_frames,duration:format=duration",
             "-of", "json", "fd:"];
         return job;

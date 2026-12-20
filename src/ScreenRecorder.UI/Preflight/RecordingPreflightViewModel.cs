@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using CommunityToolkit.Mvvm.ComponentModel;
 using ScreenRecorder.Core.Preflight;
+using ScreenRecorder.Core.Models;
+using ScreenRecorder.Core.Enums;
+using ScreenRecorder.UI.ViewModels;
 using ScreenRecorder.Infrastructure.IPC;
 
 namespace ScreenRecorder.UI.Preflight;
@@ -21,11 +24,12 @@ public sealed class RecordingPreflightViewModel(Guid operation) : ObservableObje
     private long _sequence;
     private bool _busy, _connectionFailed;
     private bool _audioBalancePending;
-    public bool AudioBalancePending { get => _audioBalancePending; set { SetProperty(ref _audioBalancePending, value); Changed(); } }
-    public bool ConnectionFailed { get => _connectionFailed; set { SetProperty(ref _connectionFailed, value); Changed(); } }
-    public bool Busy { get => _busy; set { SetProperty(ref _busy, value); Changed(); } }
+    public bool AudioBalancePending { get => _audioBalancePending; set { if (SetProperty(ref _audioBalancePending, value)) Changed(); } }
+    public bool ConnectionFailed { get => _connectionFailed; set { if (SetProperty(ref _connectionFailed, value)) Changed(); } }
+    public bool Busy { get => _busy; set { if (SetProperty(ref _busy, value)) Changed(); } }
+    private readonly QuietAudioIndicator _micIndicator = new(), _systemIndicator = new();
     public string? SilenceNoticeKey => Status.Phase != PreflightPhase.Checking ? null :
-        (Status.Microphone.State == PreflightSourceState.Silent, Status.SystemAudio.State == PreflightSourceState.Silent) switch
+        (_micIndicator.ShowQuiet, _systemIndicator.ShowQuiet) switch
         {
             (true, true) => "PreflightBothSilent",
             (true, false) => "PreflightMicrophoneSilent",
@@ -33,6 +37,26 @@ public sealed class RecordingPreflightViewModel(Guid operation) : ObservableObje
             _ => null
         };
     public bool ShowSilenceNotice => SilenceNoticeKey is not null;
+    // One stable notice next to Start. Never use live meter data as trial playback evidence.
+    internal (string? Key, bool? Microphone) Guidance(RecordingConfiguration configuration)
+    {
+        if (ConnectionFailed) return ("PreflightConnectionError", null);
+        if (Status.ErrorCode is not null || Status.Phase == PreflightPhase.Failed) return ("PreflightFailed", null);
+        if (Status.Phase is not (PreflightPhase.Checking or PreflightPhase.Reviewing)) return default;
+        var mic = configuration.AudioSource is AudioSourceType.MicrophoneOnly or AudioSourceType.SystemAndMicrophone;
+        var system = configuration.AudioSource is AudioSourceType.SystemOnly or AudioSourceType.SystemAndMicrophone;
+        bool mutedMic = mic && configuration.MicrophoneVolumePercent == 0;
+        bool mutedSystem = system && configuration.SystemAudioVolumePercent == 0;
+        if (mutedMic || mutedSystem)
+            return (mutedMic && mutedSystem ? "PreflightBothMuted" : mutedMic ? "PreflightMicMuted" : "PreflightSystemMuted", mutedMic);
+        if (AudioBalancePending || Status.Phase != PreflightPhase.Checking) return default;
+        bool missingMic = mic && Status.Microphone.State == PreflightSourceState.Unavailable;
+        bool missingSystem = system && Status.SystemAudio.State == PreflightSourceState.Unavailable;
+        if (missingMic || missingSystem)
+            return (missingMic && missingSystem ? "PreflightBothUnknown" : missingMic ? "PreflightMicUnknown" : "PreflightSystemUnknown", missingMic);
+        return (SilenceNoticeKey, _micIndicator.ShowQuiet);
+    }
+
     // Audio checking is advisory. Ownership must still be known and shutdown
     // confirmed by EndPreflight before the real recording is started.
     public bool CanStart => !Busy && !AudioBalancePending && !ConnectionFailed &&
@@ -49,6 +73,12 @@ public sealed class RecordingPreflightViewModel(Guid operation) : ObservableObje
         _sequence = reply.Sequence;
         ConnectionFailed = false;
         Status = reply.Status;
+        var now = System.Diagnostics.Stopwatch.GetElapsedTime(0);
+        var checking = Status.Phase == PreflightPhase.Checking;
+        _micIndicator.Update(checking && Status.Microphone.State == PreflightSourceState.Live,
+            checking && Status.Microphone.State == PreflightSourceState.Silent, now);
+        _systemIndicator.Update(checking && Status.SystemAudio.State == PreflightSourceState.Live,
+            checking && Status.SystemAudio.State == PreflightSourceState.Silent, now);
         OnPropertyChanged(nameof(Status)); Changed(); return true;
     }
     private void Changed()

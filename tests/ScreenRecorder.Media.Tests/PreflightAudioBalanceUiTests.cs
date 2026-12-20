@@ -48,6 +48,7 @@ public class PreflightAudioBalanceUiTests
     [InlineData(AppLanguage.ZhTw)]
     [InlineData(AppLanguage.EnUs)]
     [InlineData(AppLanguage.JaJp)]
+    [InlineData(AppLanguage.ZhCn)]
     public async Task ChangingVolumeInvalidatesTrialAndConfirmationUsesLatestBalance(AppLanguage language)
     {
         var strings = LanguageManager.Instance; var old = strings.CurrentLanguage; strings.CurrentLanguage = language;

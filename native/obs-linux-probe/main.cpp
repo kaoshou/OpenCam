@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Linux-only helper. Explicit diagnostic CLI retains OCLINUX; product CLI uses OCOBS.
 #include "mux.hpp"
+#include "live-mix.hpp"
 #include "linux-sources.hpp"
 #include <obs-nix-platform.h>
 #include <util/platform.h>
@@ -21,7 +22,7 @@
 #include <thread>
 #include <csignal>
 #include "wayland-displays.hpp"
-#include "audio-meter.hpp"
+#include "source-audio-meter.hpp"
 #include "portal-responses.hpp"
 #include "source-snapshot.hpp"
 
@@ -79,11 +80,22 @@ static void pump()
     for (int i = 0; i < 32 && g_main_context_iteration(nullptr, false); ++i) {}
     os_sleep_ms(5);
 }
-static bool command()
+static bool command(LiveMixControl *mix = nullptr)
 {
-    pollfd p{STDIN_FILENO, POLLIN, 0};
-    if (poll(&p, 1, 0) <= 0) return false;
-    char c; return ::read(STDIN_FILENO, &c, 1) != 1 || c == '\n';
+    static std::string line;
+    for (;;) {
+        pollfd p{STDIN_FILENO, POLLIN, 0};
+        if (poll(&p, 1, 0) <= 0) return false;
+        char c;
+        if (::read(STDIN_FILENO, &c, 1) != 1) return true;
+        if (c == '\n') {
+            bool stop = !mix || !mix->consume(line);
+            line.clear();
+            return stop;
+        }
+        if (line.size() >= 64) return true;
+        line.push_back(c);
+    }
 }
 static std::string requestLine()
 {
@@ -179,7 +191,7 @@ static bool exact(const char *type, const char *property, const std::string &id,
 struct State {
     Request request; Mux mux; obs_output_t *output = nullptr;
     std::atomic<bool> stopped{false}, failed{false}, systemSamples{false}, micSamples{false};
-    opencam::LinuxAudioMeter systemMeter, microphoneMeter;
+    opencam::SourceAudioMeter systemMeter, microphoneMeter;
 };
 static State *state;
 static const char *outputName(void *) { return "OpenCam Linux diagnostic output"; }
@@ -464,7 +476,7 @@ int main(int argc, char **argv)
             if (auto *reason = sourceHealth.failure(os_gettime_ns())) throw std::runtime_error(reason);
             if (!obs_output_start(output)) throw std::runtime_error("output_start");
             deadline = os_gettime_ns() + 10000000000ULL;
-            while (!s.mux.frames || !s.mux.bytes) {
+            while (!s.mux.frames || !s.mux.bytes || (audio && !s.mux.audioPackets)) {
                 if (auto *reason = sourceHealth.failure(os_gettime_ns())) throw std::runtime_error(reason);
                 if (s.mux.failed || s.failed || command() || os_gettime_ns() > deadline) throw std::runtime_error("first_frame");
                 pump();
@@ -474,19 +486,22 @@ int main(int argc, char **argv)
             stage = "recording";
             deadline = os_gettime_ns() + 600000000000ULL; // Diagnostic bounded lease, not a production duration limit.
             uint64_t progressAt = 0;
-            while (!command()) {
+            LiveMixControl mix{mic,system};
+            int reportedMix = 0;
+            while (!command(&mix)) {
                 if (auto *reason = sourceHealth.failure(os_gettime_ns())) throw std::runtime_error(reason);
                 if (obs_source_get_width(screen) != static_cast<uint32_t>(s.request.monitorWidth) ||
                     obs_source_get_height(screen) != static_cast<uint32_t>(s.request.monitorHeight))
                     throw std::runtime_error("source_geometry_changed");
                 if (s.mux.failed || s.failed || !obs_output_active(output)) throw std::runtime_error("output_failed");
                 if (!product && os_gettime_ns() > deadline) throw std::runtime_error("lease_timeout");
-                if (product && os_gettime_ns() - progressAt >= 250000000ULL) {
+                if (product && (mix.revision != reportedMix || os_gettime_ns() - progressAt >= 250000000ULL)) {
+                    reportedMix = mix.revision;
                     progressAt = os_gettime_ns();
                     emit("progress", ",\"frames\":" + std::to_string(s.mux.frames.load()) + ",\"mediaUs\":" + std::to_string(s.mux.mediaUs.load()) +
-                        ",\"bytes\":" + std::to_string(s.mux.bytes.load()) + ",\"systemPeak\":" + std::to_string(s.systemMeter.peak()) +
-                        ",\"microphonePeak\":" + std::to_string(s.microphoneMeter.peak()) + ",\"systemAgeUs\":" + std::to_string(s.systemMeter.ageUs(progressAt)) +
-                        ",\"microphoneAgeUs\":" + std::to_string(s.microphoneMeter.ageUs(progressAt)));
+                        ",\"bytes\":" + std::to_string(s.mux.bytes.load()) + ",\"systemPeak\":" + std::to_string(s.systemMeter.takePeak()) +
+                        ",\"microphonePeak\":" + std::to_string(s.microphoneMeter.takePeak()) + ",\"systemAgeUs\":" + std::to_string(s.systemMeter.ageUs(progressAt)) +
+                        ",\"microphoneAgeUs\":" + std::to_string(s.microphoneMeter.ageUs(progressAt)) + mix.report(s.mux.audioPackets.load()));
                 }
                 pump();
             }

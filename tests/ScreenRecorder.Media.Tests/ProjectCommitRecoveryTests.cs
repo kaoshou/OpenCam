@@ -11,6 +11,7 @@ public partial class RecordingEncoderLifecycleTests
     public async Task ProjectCommitRecovery_PartialCommitFailure_CanRetryWithoutStaleRevisionOrDuplicates()
     {
         await using var scope = new RecordingScope();
+        scope.Configuration.InterfaceLanguage = ScreenRecorder.Core.Localization.AppLanguage.ZhCn;
         var probe = new ProjectProbeStub { FailAt = 2 };
         await using var project = new ProjectRecordingCoordinator(scope.Recorder, new JsonProjectStore(), probe);
         Assert.True((await project.CreateAsync(scope.Configuration.OutputDirectory, "Lesson")).Success);
@@ -24,6 +25,7 @@ public partial class RecordingEncoderLifecycleTests
         Assert.True(retry.Success, retry.ErrorCode);
         Assert.Equal(2, project.Current.Sources.Length);
         Assert.Equal(2, project.Current.Clips.Length);
+        Assert.Equal(new[] { "片段 1", "片段 2" }, project.Current.Clips.Select(clip => clip.Name));
     }
 
     [Theory]

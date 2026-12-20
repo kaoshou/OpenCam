@@ -1,0 +1,52 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ScreenRecorder.UI.ViewModels" x:DataType="vm:MainViewModel"
+             x:Class="ScreenRecorder.UI.Recording.LiveAudioPanel" MaxWidth="430">
+  <ThemeVariantScope RequestedThemeVariant="Dark">
+  <Border Padding="12,9" CornerRadius="8" Background="#1B2B40">
+    <StackPanel Spacing="6">
+      <Grid ColumnDefinitions="Auto,*,44,Auto" IsVisible="{Binding RecordMicrophone}">
+        <TextBlock Text="{Binding Strings[AudioMeterMicrophone]}" Foreground="#D9C6FF" VerticalAlignment="Center"/>
+        <Slider Margin="8,0" Grid.Column="1" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                AutomationProperties.Name="{Binding Strings[AudioMeterMicrophone]}" IsEnabled="{Binding CanMixMic}"
+                Value="{Binding LiveMicVolume, Mode=TwoWay}"/>
+        <TextBlock Grid.Column="2" Text="{Binding LiveMicVolume, StringFormat={}{0:0}%}" VerticalAlignment="Center" Foreground="White"/>
+        <Button Name="MicToggle" Grid.Column="3" Content="{Binding MicToggleText}" Command="{Binding ToggleLiveMicCommand}"
+                IsEnabled="{Binding CanToggleMic}" ToolTip.Tip="{Binding Strings[AudioMeterMicrophone]}"/>
+      </Grid>
+      <Grid ColumnDefinitions="Auto,*,44,Auto" IsVisible="{Binding RecordSystemAudio}">
+        <TextBlock Text="{Binding Strings[AudioMeterSystem]}" Foreground="#71E7D8" VerticalAlignment="Center"/>
+        <Slider Margin="8,0" Grid.Column="1" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                AutomationProperties.Name="{Binding Strings[AudioMeterSystem]}" IsEnabled="{Binding CanMixSystem}"
+                Value="{Binding LiveSystemVolume, Mode=TwoWay}"/>
+        <TextBlock Grid.Column="2" Text="{Binding LiveSystemVolume, StringFormat={}{0:0}%}" VerticalAlignment="Center" Foreground="White"/>
+        <Button Name="SystemToggle" Grid.Column="3" Content="{Binding SystemToggleText}" Command="{Binding ToggleLiveSystemCommand}"
+                IsEnabled="{Binding CanToggleSystem}" ToolTip.Tip="{Binding Strings[AudioMeterSystem]}"/>
+      </Grid>
+      <TextBlock Text="{Binding LiveNotice}" TextWrapping="Wrap" Foreground="#FFDC8A" IsVisible="{Binding LiveNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+      <StackPanel IsVisible="{Binding ShowMicRetry}" Spacing="4">
+        <TextBlock Text="{Binding Strings[LiveRetryHint]}" TextWrapping="Wrap" Foreground="#FFDC8A" FontSize="12"/>
+        <Button Name="RetryMic" Content="{Binding Strings[LiveRetryMic]}" Command="{Binding RetryMicrophoneCommand}"
+                IsEnabled="{Binding CanRetryMicrophone}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                ToolTip.Tip="{Binding SelectedMicrophone.Name}"/>
+      </StackPanel>
+      <ToggleButton Name="Sources" Content="{Binding Strings[LiveSources]}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+      <StackPanel IsVisible="{Binding #Sources.IsChecked}" Spacing="6">
+        <WrapPanel>
+          <CheckBox Content="{Binding Strings[AudioMeterMicrophone]}" IsChecked="{Binding DraftMic}" Margin="0,0,18,0"/>
+          <CheckBox Content="{Binding Strings[AudioMeterSystem]}" IsChecked="{Binding DraftSystem}" IsEnabled="{Binding SupportsSystemAudio}"/>
+        </WrapPanel>
+        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding DraftMic}">
+          <ComboBox Margin="0,0,6,0" ItemsSource="{Binding DraftDevices}" SelectedItem="{Binding DraftDevice}" HorizontalAlignment="Stretch"
+                    ToolTip.Tip="{Binding DraftDevice.Name}" AutomationProperties.Name="{Binding Strings[AudioMeterMicrophone]}"/>
+          <Button Grid.Column="1" Content="{Binding Strings[LiveRefresh]}" Command="{Binding RefreshLiveDevicesCommand}"/>
+        </Grid>
+        <TextBlock Text="{Binding Strings[LiveNoAudio]}" Foreground="#FFDC8A" IsVisible="{Binding DraftNoAudio}" TextWrapping="Wrap"/>
+        <TextBlock Text="{Binding Strings[LiveSplitHint]}" TextWrapping="Wrap" Foreground="#CBD5E1" FontSize="12"/>
+        <Button HorizontalAlignment="Right" Background="#155DC1" Foreground="White" Content="{Binding Strings[LiveSwitch]}"
+                Command="{Binding ApplyLiveSourcesCommand}" IsEnabled="{Binding CanSwitchSources}"/>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+  </ThemeVariantScope>
+</UserControl>

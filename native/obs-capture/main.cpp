@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "mux.hpp"
+#include "live-mix.hpp"
+#include "source-audio-meter.hpp"
 #include "device-identity.hpp"
 #include "windows-audio-keepalive.hpp"
 #include <util/platform.h>
@@ -80,7 +82,7 @@ static bool line(std::string &result) {
     }
     return !result.empty();
 }
-static bool stopRequested() {
+static bool stopRequested(LiveMixControl *mix=nullptr) {
     // No detached reader can outlive State during an output/device failure.
     static std::string command;
     for(;;) {
@@ -94,8 +96,14 @@ static bool stopRequested() {
         pollfd p{STDIN_FILENO,POLLIN,0};if(poll(&p,1,0)<=0)return false;
         if(::read(STDIN_FILENO,&ch,1)!=1)return true;
 #endif
-        if(ch=='\n')return true; // STOP or malformed control closes the lease safely.
-        if(command.size()>=16)return true;command.push_back(ch);
+        if(ch=='\n') {
+            if (!command.empty() && command.back()=='\r') command.pop_back();
+            bool stop = !mix || !mix->consume(command);
+            command.clear();
+            return stop;
+        }
+        if(command.size()>=64)return true;
+        command.push_back(ch);
     }
 }
 struct Request {
@@ -124,9 +132,7 @@ struct State {
     Request r; Mux mux; obs_output_t *output = nullptr;
     std::atomic<bool> stopping{false}, stopped{false}, commandStop{false}, failed{false};
     std::atomic<bool> sourcePropertiesChanged{true};
-    std::atomic<bool> systemSamples{false}, micSamples{false};
-    std::atomic<uint64_t> systemAt{0}, micAt{0};
-    std::atomic<float> systemPeak{0}, micPeak{0};
+    opencam::SourceAudioMeter systemMeter, micMeter;
     uint64_t epoch = 0;
     uint64_t startupAt = os_gettime_ns();
     const char *stage = "initializing";
@@ -145,7 +151,7 @@ static std::string startupDetails() {
         ",\"sourceWidth\":"+std::to_string(s.sourceWidth)+",\"sourceHeight\":"+std::to_string(s.sourceHeight)+
         ",\"expectedWidth\":"+std::to_string(s.captureWidth)+",\"expectedHeight\":"+std::to_string(s.captureHeight)+
         ",\"systemSelected\":"+(s.r.system()?"true":"false")+",\"microphoneSelected\":"+(s.r.mic()?"true":"false")+
-        ",\"systemSamples\":"+(s.systemSamples.load()?"true":"false")+",\"microphoneSamples\":"+(s.micSamples.load()?"true":"false")+
+        ",\"systemSamples\":"+(s.systemMeter.received()?"true":"false")+",\"microphoneSamples\":"+(s.micMeter.received()?"true":"false")+
         ",\"frames\":"+std::to_string(s.mux.frames.load())+",\"bytes\":"+std::to_string(s.mux.bytes.load())+"}";
 }
 static const char *name(void *) {return "OpenCam owned MKV output";}
@@ -169,21 +175,15 @@ static void deactivate(void *data, calldata_t *) {static_cast<State *>(data)->st
 static void outputError(void *data, calldata_t *cd) {
     if (calldata_int(cd,"code") != OBS_OUTPUT_SUCCESS) static_cast<State *>(data)->failed = true;
 }
-static void sample(void *data, obs_source_t *, const audio_data *audio, bool) {
-    bool mic = reinterpret_cast<uintptr_t>(data) == 1;
-    float peak = 0;
-    // Callback audio has been converted to the configured float-planar mix.
-    for (size_t channel = 0; channel < 2 && audio->data[channel]; ++channel) {
-        auto *values = reinterpret_cast<const float *>(audio->data[channel]);
-        for (uint32_t i=0;i<audio->frames;++i) if (std::isfinite(values[i])) peak=std::max(peak,std::abs(values[i]));
-    }
-    if (audio->frames) {if (mic) {state->micSamples = true;state->micAt=os_gettime_ns();} else {state->systemSamples = true;state->systemAt=os_gettime_ns();}}
-    (mic ? state->micPeak : state->systemPeak) = std::min(1.0f,peak);
+static void sample(void *data, obs_source_t *, const audio_data *audio, bool muted) {
+    const float *channels[] = { reinterpret_cast<const float *>(audio->data[0]),
+                               reinterpret_cast<const float *>(audio->data[1]) };
+    auto &meter = reinterpret_cast<uintptr_t>(data) == 1 ? state->micMeter : state->systemMeter;
+    meter.note(channels, 2, audio->frames, muted, os_gettime_ns());
 }
-static void progress(State &s, uint64_t now) {
-    auto age=[&](uint64_t captured)->int64_t{return captured?static_cast<int64_t>((now>=captured?now-captured:0)/1000):-1;};
-    event("{\"event\":\"progress\",\"frames\":"+std::to_string(s.mux.frames.load())+",\"mediaUs\":"+std::to_string(s.mux.mediaUs.load())+",\"bytes\":"+std::to_string(s.mux.bytes.load())+",\"systemPeak\":"+std::to_string(s.systemPeak.load())+",\"microphonePeak\":"+std::to_string(s.micPeak.load())+",\"systemAgeUs\":"+std::to_string(age(s.systemAt.load()))+",\"microphoneAgeUs\":"+std::to_string(age(s.micAt.load()))+
-        ",\"renderFrames\":"+std::to_string(obs_get_total_frames())+",\"laggedFrames\":"+std::to_string(obs_get_lagged_frames())+",\"averageRenderNs\":"+std::to_string(obs_get_average_frame_time_ns())+"}");
+static void progress(State &s, uint64_t now, const LiveMixControl &mix) {
+    event("{\"event\":\"progress\",\"frames\":"+std::to_string(s.mux.frames.load())+",\"mediaUs\":"+std::to_string(s.mux.mediaUs.load())+",\"bytes\":"+std::to_string(s.mux.bytes.load())+",\"systemPeak\":"+std::to_string(s.systemMeter.takePeak())+",\"microphonePeak\":"+std::to_string(s.micMeter.takePeak())+",\"systemAgeUs\":"+std::to_string(s.systemMeter.ageUs(now))+",\"microphoneAgeUs\":"+std::to_string(s.micMeter.ageUs(now))+
+        ",\"renderFrames\":"+std::to_string(obs_get_total_frames())+",\"laggedFrames\":"+std::to_string(obs_get_lagged_frames())+",\"averageRenderNs\":"+std::to_string(obs_get_average_frame_time_ns())+mix.report(s.mux.audioPackets.load())+"}");
 }
 static void sourcePropertiesChanged(void *data, calldata_t *) {
     // ScreenCaptureKit signals fatal source loss while keeping its last texture
@@ -494,7 +494,7 @@ static int run(int argc,char **argv) {
             s.sourceWidth=obs_source_get_width(screen);s.sourceHeight=obs_source_get_height(screen);
             if(s.sourcePropertiesChanged.exchange(false)&&sourceFailed(screen,sourceStatusRequired))throw std::runtime_error("capture_source");
             bool geometry=s.sourceWidth==s.captureWidth&&s.sourceHeight==s.captureHeight;
-            bool sound=(!r.system()||s.systemSamples)&&(!r.mic()||s.micSamples);
+            bool sound=(!r.system()||s.systemMeter.received())&&(!r.mic()||s.micMeter.received());
             if(geometry&&sound)break;
             if(stopRequested())throw std::runtime_error("capture_cancelled");
             if(os_gettime_ns()>sourceDeadline)throw std::runtime_error("capture_start_timeout");
@@ -505,8 +505,10 @@ static int run(int argc,char **argv) {
         s.stage="first_frame";
         // stdin is the ownership lease. EOF after the request is also a stop.
         bool ready=false;uint64_t last=0,geometryLostAt=0;bool systemWarned=false,micWarned=false;const uint64_t deadline=os_gettime_ns()+10000000000ULL;
+        LiveMixControl mix{mic,system};
+        int reportedMix = 0;
         while(!s.stopped) {
-            if(stopRequested())s.commandStop=true;
+            if(stopRequested(ready ? &mix : nullptr))s.commandStop=true;
             pump();
             uint64_t now=os_gettime_ns();
 #ifdef _WIN32
@@ -517,7 +519,7 @@ static int run(int argc,char **argv) {
                 obs_output_stop(output);
                 const uint64_t sealDeadline=os_gettime_ns()+3000000000ULL;
                 while(!s.stopped&&os_gettime_ns()<sealDeadline) pump();
-                if(s.stopped) { s.mux.finish(); if(ready) progress(s,os_gettime_ns()); }
+                if(s.stopped) { s.mux.finish(); if(ready) progress(s,os_gettime_ns(),mix); }
                 throw std::runtime_error("audio_device_lost");
             }
 #endif
@@ -526,9 +528,9 @@ static int run(int argc,char **argv) {
             if(s.sourcePropertiesChanged.exchange(false)&&sourceFailed(screen,sourceStatusRequired))throw std::runtime_error("capture_source_lost");
             if(s.failed||s.mux.failed)throw std::runtime_error("recording_output");
             bool geometry=s.sourceWidth==s.captureWidth&&s.sourceHeight==s.captureHeight;
-            bool sound=(!r.system()||s.systemSamples)&&(!r.mic()||s.micSamples);
+            bool sound=(!r.system()||s.systemMeter.received())&&(!r.mic()||s.micMeter.received());
             if(ready&&!geometry) {if(!geometryLostAt)geometryLostAt=now;else if(now-geometryLostAt>2000000000ULL)throw std::runtime_error("capture_geometry_lost");}else geometryLostAt=0;
-            if(!ready&&s.mux.frames&&geometry&&sound) {
+            if(!ready&&s.mux.frames&&s.mux.bytes&&(!r.hasAudio()||s.mux.audioPackets)&&geometry&&sound) {
                 ready=true;
 #ifdef __APPLE__
                 const char *backend=r.synthetic?"synthetic":"sck";
@@ -539,17 +541,20 @@ static int run(int argc,char **argv) {
                 s.stage="recording";
             }
             if(!ready&&now>deadline)throw std::runtime_error("capture_start_timeout");
-            auto age=[&](uint64_t captured)->int64_t{return captured?static_cast<int64_t>((now>=captured?now-captured:0)/1000):-1;};
-            const auto systemAge=age(s.systemAt.load()),micAge=age(s.micAt.load());
+            const auto systemAge=s.systemMeter.ageUs(now),micAge=s.micMeter.ageUs(now);
             auto warn=[&](bool selected,int64_t since,bool &warned,const char *name) {bool late=selected&&(since<0||since>2000000);if(ready&&late&&!warned)event(std::string("{\"event\":\"warning\",\"code\":\"audio_source_stalled\",\"source\":\"")+name+"\"}");warned=late;};
             warn(r.system(),systemAge,systemWarned,"system");warn(r.mic(),micAge,micWarned,"microphone");
-            if(ready&&now-last>500000000ULL) {last=now;progress(s,now);}
+            if (ready && (mix.revision != reportedMix || now-last > 500000000ULL)) {
+                reportedMix = mix.revision;
+                last = now;
+                progress(s,now,mix);
+            }
             if(s.commandStop&&!s.stopping){s.stage="stopping";obs_output_stop(output);}
         }
         s.mux.finish(); if(s.mux.failed)throw std::runtime_error("mux_finalize");
         // Pause/stop seals the segment using these counters, including the last
         // encoder packets rather than the previous half-second observation.
-        if(ready)progress(s,os_gettime_ns());
+        if(ready)progress(s,os_gettime_ns(),mix);
         result=0;
     }catch(const std::exception &e){std::string code=e.what();if(code.empty()||code.size()>64||code.find_first_not_of("abcdefghijklmnopqrstuvwxyz_")!=std::string::npos)code="native_failure";error(code.c_str());}
     s.commandStop=true;if(audioThread.joinable())audioThread.join();

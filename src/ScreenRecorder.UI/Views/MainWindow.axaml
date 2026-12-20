@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<Window xmlns="https://github.com/avaloniaui"
+<Window xmlns:mix="using:ScreenRecorder.UI.Recording" xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:ScreenRecorder.UI.ViewModels"
         xmlns:editor="using:ScreenRecorder.UI.Projects.Editor"
@@ -340,6 +340,9 @@
                     <StackPanel Spacing="6">
                         <TextBlock Text="{Binding Strings[AudioTitle]}" FontWeight="Bold" FontSize="12" Foreground="#1E293B" />
 
+                        <Expander Header="{Binding Strings[LivePanelHint]}" IsVisible="{Binding IsRecording}" HorizontalAlignment="Stretch">
+                            <mix:LiveAudioPanel/>
+                        </Expander>
                         <CheckBox IsChecked="{Binding RecordSystemAudio}" IsEnabled="{Binding CanRecordSystemAudio}"
                                   Content="{Binding SystemAudioLabel}" FontSize="12" />
                         
@@ -519,13 +522,16 @@
 
                     <!-- 底部安全工作容器說明標籤 (深邃防護盾徽章) -->
                     <Border Grid.Row="2" Background="#064E3B20" BorderBrush="#065F46" BorderThickness="1" CornerRadius="7" Padding="10,7">
-                          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
-                              <Path Width="14" Height="15" Stretch="Uniform" Fill="#34D399" VerticalAlignment="Center"
+                          <Grid ColumnDefinitions="Auto,*" HorizontalAlignment="Center">
+                              <Path Margin="0,0,6,0" Width="14" Height="15" Stretch="Uniform" Fill="#34D399" VerticalAlignment="Center"
                                     Data="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z" />
-                              <TextBlock Text="{Binding Strings[SafeContainerNotice]}" 
+                              <TextBlock Grid.Column="1" TextWrapping="Wrap" IsVisible="{Binding !AutoExportRecordingOnStop}"
+                                         Text="{Binding Strings[ManualContainerNotice]}" Foreground="#34D399" FontSize="11.5"
+                                         TextAlignment="Center" FontWeight="Medium" VerticalAlignment="Center"/>
+                              <TextBlock Grid.Column="1" TextWrapping="Wrap" IsVisible="{Binding AutoExportRecordingOnStop}" Text="{Binding Strings[SafeContainerNotice]}"
                                          Foreground="#34D399" FontSize="11.5" TextAlignment="Center" FontWeight="Medium"
                                          VerticalAlignment="Center" />
-                          </StackPanel>
+                          </Grid>
                     </Border>
                 </Grid>
             </Border>

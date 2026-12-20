@@ -20,7 +20,12 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly ISettingsService _settingsService;
     private UserSettings _currentSettings = new();
 
+    public bool UsesRecordingContent { get; init; } = true;
+    public bool HasCaptureChoices => AvailableCaptureModes.Count > 1;
+    [ObservableProperty] private bool _isSaving;
+    [ObservableProperty] private bool _annotationShortcutsExpanded;
     public event Action? RequestClose;
+    internal event Action<string>? ShortcutInvalid;
     public event Action<UserSettings>? SettingsSaved;
 
     // 項目定義
@@ -217,10 +222,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         AvailableKeys.Add(new KeyOption("Home", 0x24));
 
         // 3. 語言清單
-        AvailableLanguages.Clear();
-        AvailableLanguages.Add(new LanguageOption(AppLanguage.ZhTw, Strings["LanguageOptionZhTw"]));
-        AvailableLanguages.Add(new LanguageOption(AppLanguage.EnUs, Strings["LanguageOptionEnUs"]));
-        AvailableLanguages.Add(new LanguageOption(AppLanguage.JaJp, Strings["LanguageOptionJaJp"]));
+        PopulateLanguages();
 
         // 4. 畫質品質清單
         AvailableQualities.Clear();
@@ -230,6 +232,15 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
 
         // 5. 磁碟警示門檻 (GB) & 危急門檻 (MB)
         PopulateDiskThresholdOptions();
+    }
+
+    private void PopulateLanguages()
+    {
+        AvailableLanguages.Clear();
+        AvailableLanguages.Add(new LanguageOption(AppLanguage.ZhTw, Strings["LanguageOptionZhTw"]));
+        AvailableLanguages.Add(new LanguageOption(AppLanguage.EnUs, Strings["LanguageOptionEnUs"]));
+        AvailableLanguages.Add(new LanguageOption(AppLanguage.JaJp, Strings["LanguageOptionJaJp"]));
+        AvailableLanguages.Add(new LanguageOption(AppLanguage.ZhCn, Strings["LanguageOptionZhCn"]));
     }
 
     private void PopulateDiskThresholdOptions()
@@ -269,10 +280,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(EditablePointerNotice));
         OnPropertyChanged(nameof(CaptureModeNotice));
         var lang = SelectedLanguage?.Language ?? AppLanguage.ZhTw;
-        AvailableLanguages.Clear();
-        AvailableLanguages.Add(new LanguageOption(AppLanguage.ZhTw, Strings["LanguageOptionZhTw"]));
-        AvailableLanguages.Add(new LanguageOption(AppLanguage.EnUs, Strings["LanguageOptionEnUs"]));
-        AvailableLanguages.Add(new LanguageOption(AppLanguage.JaJp, Strings["LanguageOptionJaJp"]));
+        PopulateLanguages();
         SelectedLanguage = AvailableLanguages.FirstOrDefault(l => l.Language == lang) ?? AvailableLanguages[0];
 
         var quality = SelectedQuality?.PresetKey ?? "Standard";
@@ -314,7 +322,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         NativeCaptureEnabled = SupportsMacOsCapture && (RecordingBuildProfile.NativeOnlyTest || _currentSettings.NativeCaptureEnabled);
         EditablePointerEnabled = SupportsEditablePointer && NativeCaptureEnabled && _currentSettings.EditablePointerEnabled;
         SelectedBookmarkModifier = AvailableModifiers.FirstOrDefault(m => m.Value == _currentSettings.BookmarkHotkeyModifiers) ?? AvailableModifiers.Single(m => m.Value == 6);
-        SelectedBookmarkKey = AvailableKeys.FirstOrDefault(k => k.KeyName == _currentSettings.BookmarkHotkeyKey) ?? AvailableKeys.Single(k => k.KeyName == "M");
+        SelectedBookmarkKey = AvailableKeys.FirstOrDefault(k => k.KeyName.Equals(_currentSettings.BookmarkHotkeyKey, StringComparison.OrdinalIgnoreCase)) ?? AvailableKeys.Single(k => k.KeyName == "M");
         SelectedCaptureMode = AvailableCaptureModes.Single(o => SupportsMacOsCapture
             ? o.Native == NativeCaptureEnabled : o.Mode == (RecordingBuildProfile.NativeOnlyTest
                 ? WindowsCaptureMode.Automatic : _currentSettings.WindowsCaptureMode));
@@ -356,92 +364,85 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task SaveAsync()
     {
-        ErrorMessage = null;
-
-        var annotationBindings = AnnotationShortcutRows.Select(row => (row.SelectedModifier?.Value, row.SelectedKey?.KeyName)).ToArray();
-        var allBindings = annotationBindings.Concat(new[] {
-            (SelectedStartStopModifier?.Value, SelectedStartStopKey?.KeyName),
-            (SelectedPauseResumeModifier?.Value, SelectedPauseResumeKey?.KeyName),
-            (SelectedBookmarkModifier?.Value, SelectedBookmarkKey?.KeyName) }).ToArray();
-        if (allBindings.Any(b => b.Value is null || b.KeyName is null) || allBindings.Distinct().Count() != allBindings.Length)
-        { ErrorMessage = Strings["HotkeyConflictError"]; return; }
-        if (SupportsWindowsCapture && (SelectedStartStopKey?.KeyName == "F12" || SelectedPauseResumeKey?.KeyName == "F12" ||
-            SelectedBookmarkKey?.KeyName == "F12" || AnnotationShortcutRows.Any(row => row.Id != "finish" && row.SelectedKey?.KeyName == "F12")))
-        { ErrorMessage = Strings["HotkeyF12Reserved"]; return; }
-
-        // 1. 快捷鍵防衝突校驗
-        if (SelectedBookmarkKey is null || SelectedBookmarkModifier is null ||
-            (SelectedBookmarkModifier.Value == SelectedStartStopModifier?.Value && SelectedBookmarkKey.KeyName == SelectedStartStopKey?.KeyName) ||
-            (SelectedBookmarkModifier.Value == SelectedPauseResumeModifier?.Value && SelectedBookmarkKey.KeyName == SelectedPauseResumeKey?.KeyName))
-        { ErrorMessage = Strings["HotkeyConflictError"]; return; }
-        if (SelectedStartStopModifier?.Value == SelectedPauseResumeModifier?.Value &&
-            SelectedStartStopKey?.KeyName == SelectedPauseResumeKey?.KeyName)
+        if (IsSaving) return;
+        ErrorMessage = SuccessMessage = null;
+        var bindings = new List<(ModifierOption? Mod, KeyOption? Key, string Action, string Id, bool IsAnnotation)>
         {
-            ErrorMessage = Strings["HotkeyConflictError"];
+            (SelectedStartStopModifier, SelectedStartStopKey, Strings["HotkeyStartStopLabel"], "startStop", false),
+            (SelectedPauseResumeModifier, SelectedPauseResumeKey, Strings["HotkeyPauseResumeLabel"], "pauseResume", false),
+            (SelectedBookmarkModifier, SelectedBookmarkKey, Strings["BookmarkHotkey"], "bookmark", false)
+        };
+        if (ScreenAnnotationsEnabled)
+            bindings.AddRange(AnnotationShortcutRows.Select(row =>
+                (row.SelectedModifier, row.SelectedKey, row.Label, row.Id, true)));
+        var used = new Dictionary<(uint, string), string>();
+        foreach (var (mod, key, label, id, isAnnotation) in bindings)
+        {
+            var action = label.TrimEnd(':', '：', ' ');
+            if (mod is null || key is null)
+                ErrorMessage = Strings["HotkeyConflictError"];
+            else if (SupportsWindowsCapture && key.KeyName == "F12" && id != "finish")
+                ErrorMessage = Strings["HotkeyF12Reserved"];
+            else if (used.TryGetValue((mod.Value, key.KeyName), out var other))
+                ErrorMessage = Strings.GetFormatted("HotkeyConflictActions", other, action,
+                    mod.Value == 0 ? key.KeyName : $"{mod.DisplayName} + {key.KeyName}");
+            else
+            {
+                used.Add((mod.Value, key.KeyName), action);
+                continue;
+            }
+            if (isAnnotation) AnnotationShortcutsExpanded = true;
+            ShortcutInvalid?.Invoke(id);
             return;
         }
 
-        // 2. 構建更新後之設定物件
         var previousSettings = _currentSettings;
         var candidate = System.Text.Json.JsonSerializer.Deserialize<UserSettings>(System.Text.Json.JsonSerializer.Serialize(_currentSettings))!;
         candidate.AnnotationShortcuts = AnnotationShortcutRows.ToDictionary(row => row.Id,
-            row => new AnnotationShortcut { Modifiers = row.SelectedModifier!.Value, Key = row.SelectedKey!.KeyName });
+            row => row.SelectedModifier is { } modifier && row.SelectedKey is { } key
+                ? new AnnotationShortcut { Modifiers = modifier.Value, Key = key.KeyName }
+                : AnnotationShortcut.Defaults()[row.Id]);
         candidate.ScreenAnnotationsEnabled = ScreenAnnotationsEnabled;
         candidate.StartStopHotkeyModifiers = SelectedStartStopModifier?.Value ?? 2;
         candidate.StartStopHotkeyKey = SelectedStartStopKey?.KeyName ?? "F9";
         candidate.PauseResumeHotkeyModifiers = SelectedPauseResumeModifier?.Value ?? 0;
         candidate.PauseResumeHotkeyKey = SelectedPauseResumeKey?.KeyName ?? "F9";
-        candidate.BookmarkHotkeyModifiers = SelectedBookmarkModifier.Value;
-        candidate.BookmarkHotkeyKey = SelectedBookmarkKey.KeyName;
-        if (TryApplyHotkeys?.Invoke(candidate) is { } registrationError) { ErrorMessage = registrationError; return; }
-        _currentSettings = candidate;
-        _currentSettings.WebPlayerLanguages = GetWebLanguages();
-        _currentSettings.StartStopHotkeyModifiers = SelectedStartStopModifier?.Value ?? 2;
-        _currentSettings.StartStopHotkeyKey = SelectedStartStopKey?.KeyName ?? "F9";
-        _currentSettings.PauseResumeHotkeyModifiers = SelectedPauseResumeModifier?.Value ?? 0;
-        _currentSettings.PauseResumeHotkeyKey = SelectedPauseResumeKey?.KeyName ?? "F9";
-
-        _currentSettings.Language = SelectedLanguage?.Language ?? AppLanguage.ZhTw;
-        _currentSettings.VideoQualityPreset = SelectedQuality?.PresetKey ?? "Standard";
+        candidate.BookmarkHotkeyModifiers = SelectedBookmarkModifier!.Value;
+        candidate.BookmarkHotkeyKey = SelectedBookmarkKey!.KeyName;
+        candidate.WebPlayerLanguages = GetWebLanguages();
+        candidate.Language = SelectedLanguage?.Language ?? AppLanguage.ZhTw;
+        candidate.VideoQualityPreset = SelectedQuality?.PresetKey ?? "Standard";
         if (SupportsWindowsCapture && CanEditCaptureMode)
-            _currentSettings.WindowsCaptureMode = SelectedCaptureMode?.Mode ?? WindowsCaptureMode.Automatic;
+            candidate.WindowsCaptureMode = SelectedCaptureMode?.Mode ?? WindowsCaptureMode.Automatic;
         if (CanEditCaptureMode)
-            _currentSettings.NativeCaptureEnabled = SupportsMacOsCapture && NativeCaptureEnabled;
+            candidate.NativeCaptureEnabled = SupportsMacOsCapture && NativeCaptureEnabled;
         if (CanEditCaptureMode)
-            _currentSettings.EditablePointerEnabled = false;
-        _currentSettings.DiskWarningThresholdGb = SelectedWarningThreshold?.Value ?? 2.0;
-        _currentSettings.DiskCriticalThresholdMb = SelectedCriticalThreshold?.Value ?? 500.0;
-        _currentSettings.OpenFolderOnFinished = OpenFolderOnFinished;
-        _currentSettings.DeleteWorkingFileAfterSuccessfulRemux = DeleteWorkingFileAfterRemux;
-        _currentSettings.MinimizeOnRecord = MinimizeOnRecord;
-        _currentSettings.RecordingPreflightMode = SelectedPreflightMode?.Mode ?? RecordingPreflightMode.StartOnly;
-        _currentSettings.MonitorBarEnabled = MonitorBarEnabled;
-        _currentSettings.MicrophoneSilenceReminderEnabled = MicrophoneSilenceReminderEnabled;
-        _currentSettings.ScreenAnnotationsEnabled = ScreenAnnotationsEnabled;
+            candidate.EditablePointerEnabled = false;
+        candidate.DiskWarningThresholdGb = SelectedWarningThreshold?.Value ?? 2.0;
+        candidate.DiskCriticalThresholdMb = SelectedCriticalThreshold?.Value ?? 500.0;
+        candidate.OpenFolderOnFinished = OpenFolderOnFinished;
+        candidate.DeleteWorkingFileAfterSuccessfulRemux = DeleteWorkingFileAfterRemux;
+        candidate.MinimizeOnRecord = MinimizeOnRecord;
+        candidate.RecordingPreflightMode = SelectedPreflightMode?.Mode ?? RecordingPreflightMode.StartOnly;
+        candidate.MonitorBarEnabled = MonitorBarEnabled;
+        candidate.MicrophoneSilenceReminderEnabled = MicrophoneSilenceReminderEnabled;
 
-        // 3. 即時套用語言
-        if (Strings.CurrentLanguage != _currentSettings.Language)
-        {
-            Strings.CurrentLanguage = _currentSettings.Language;
-        }
-
-        // 4. 儲存設定至 JSON 檔案
-        try { await _settingsService.SaveSettingsAsync(_currentSettings); }
+        if (TryApplyHotkeys?.Invoke(candidate) is { } registrationError) { ErrorMessage = registrationError; return; }
+        IsSaving = true;
+        try { await _settingsService.SaveSettingsAsync(candidate); }
         catch (Exception ex)
         {
+            Serilog.Log.Warning(ex, "Could not persist preferences");
             var rollbackError = TryApplyHotkeys?.Invoke(previousSettings);
-            _currentSettings = previousSettings;
-            Strings.CurrentLanguage = previousSettings.Language;
-            ErrorMessage = ex.Message + (rollbackError is null ? "" : " " + rollbackError);
+            ErrorMessage = Strings["SettingsWriteFailed"] + (rollbackError is null ? "" : " " + rollbackError);
             return;
         }
+        finally { IsSaving = false; }
 
+        _currentSettings = candidate;
+        if (Strings.CurrentLanguage != candidate.Language) Strings.CurrentLanguage = candidate.Language;
         SuccessMessage = Strings["SettingsSavedSuccess"];
-
-        // 5. 通知主視窗更新
-        SettingsSaved?.Invoke(_currentSettings);
-
-        await Task.Delay(400);
+        SettingsSaved?.Invoke(candidate);
         RequestClose?.Invoke();
     }
 

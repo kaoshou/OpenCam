@@ -19,5 +19,10 @@ public enum AppLanguage
     /// <summary>
     /// 日本語 (Japanese - Japan)
     /// </summary>
-    JaJp
+    JaJp,
+
+    /// <summary>
+    /// 简体中文 (Simplified Chinese)
+    /// </summary>
+    ZhCn
 }

@@ -58,6 +58,12 @@ public sealed partial class ProjectWorkspaceViewModel
                 _failedPreviewTicks = null;
                 OnPropertyChanged(nameof(PreviewStatus));
                 NotifyTimeline();
+                // Poll the active decode on the preview timer, not on every
+                // mouse event. Crossing a clip boundary supersedes it.
+                if (_scrubDecodeTicks is long pending && TimelineClips.Any(c =>
+                    pending >= c.StartTicks && pending < c.EndTicks &&
+                    value >= c.StartTicks && value < c.EndTicks)) return;
+                _scrubDecodeTicks = null;
                 RequestPreviewRefresh();
                 return;
             }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using ScreenRecorder.UI.Localization;
 using System.Diagnostics;
 using System.Text.Json;
 using ScreenRecorder.Core.Enums;
@@ -57,7 +58,7 @@ internal static class RecordingStartCoordinator
                 return Finish(new IpcResponse
                 {
                     Success = false,
-                    ErrorMessage = "Recorder process exited while confirming recording startup."
+                    ErrorMessage = LanguageManager.Instance["RecorderExitedAtStart"]
                 });
             }
 
@@ -110,7 +111,7 @@ internal static class RecordingStartCoordinator
                         return Finish(new IpcResponse
                         {
                             Success = false,
-                            ErrorMessage = telemetry.LastError ?? "Recorder did not start recording."
+                            ErrorMessage = telemetry.LastError ?? LanguageManager.Instance["RecorderNotStarted"]
                         });
                     }
                 }
@@ -145,7 +146,7 @@ internal static class RecordingStartCoordinator
             {
                 Success = false,
                 TimedOut = true,
-                ErrorMessage = $"{messageType} did not respond within {boundedTimeoutMs} ms."
+                ErrorMessage = LanguageManager.Instance.GetFormatted("RecorderCommandTimeout", messageType, boundedTimeoutMs)
             };
         }
     }

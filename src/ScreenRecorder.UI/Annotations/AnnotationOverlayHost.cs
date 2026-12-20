@@ -81,7 +81,7 @@ internal sealed class AnnotationOverlayHost:IAnnotationHost
     private (Window,AnnotationCanvas) CreateDrawingSurface()
     {
         var canvas=new AnnotationCanvas(Document);
-        var overlay=new Window{Title="OpenCam Annotations",SystemDecorations=SystemDecorations.None,ShowInTaskbar=false,
+        var overlay=new Window{Title="OpenCam · " + ScreenRecorder.UI.Localization.LanguageManager.Instance["AnnotationsTitle"],SystemDecorations=SystemDecorations.None,ShowInTaskbar=false,
             CanResize=false,Topmost=true,ShowActivated=false,Background=Brushes.Transparent,
             TransparencyLevelHint=[WindowTransparencyLevel.Transparent],Content=canvas,Width=_size.Width/_scale,Height=_size.Height/_scale,
             Position=_origin,WindowStartupLocation=WindowStartupLocation.Manual};

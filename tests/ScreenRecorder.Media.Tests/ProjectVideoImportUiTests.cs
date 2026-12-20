@@ -15,6 +15,7 @@ public class ProjectVideoImportUiTests
     [InlineData(AppLanguage.ZhTw)]
     [InlineData(AppLanguage.EnUs)]
     [InlineData(AppLanguage.JaJp)]
+    [InlineData(AppLanguage.ZhCn)]
     public void EmptyEditorCanImportAndLocksEditingWhileImportRuns(AppLanguage language)
     {
         var previous = LanguageManager.Instance.CurrentLanguage;

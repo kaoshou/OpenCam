@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Diagnostics;
+using ScreenRecorder.Core.Localization;
 
 namespace ScreenRecorder.UI.Services;
 
@@ -70,12 +71,12 @@ internal static class PlatformFolderOpener
                 outputDirectory, revealLastOutput, isLinux: OperatingSystem.IsLinux());
             if (startInfo is null)
             {
-                return (false, "找不到有效的輸出路徑或不支援目前平台");
+                return (false, LocalizationService.Instance["OutputFolderUnavailable"]);
             }
 
             using var process = Process.Start(startInfo);
             return process is null
-                ? (false, "檔案管理程式無法啟動")
+                ? (false, LocalizationService.Instance["FileManagerUnavailable"])
                 : (true, null);
         }
         catch (Exception ex)

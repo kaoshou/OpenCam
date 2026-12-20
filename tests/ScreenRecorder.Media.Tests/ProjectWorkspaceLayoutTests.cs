@@ -30,6 +30,7 @@ public sealed class ProjectWorkspaceLayoutTests
 {
     [AvaloniaTheory]
     [InlineData(AppLanguage.ZhTw, "繁體中文（台灣） (zh-TW)", "簡體中文（中國大陸） (zh-CN)", "韓文 (ko)")]
+    [InlineData(AppLanguage.ZhCn, "繁体中文（台湾） (zh-TW)", "简体中文（中国大陆） (zh-CN)", "韩文 (ko)")]
     [InlineData(AppLanguage.EnUs, "Traditional Chinese (Taiwan) (zh-TW)", "Simplified Chinese (Mainland China) (zh-CN)", "Korean (ko)")]
     public void SubtitleLanguageMenuUsesApplicationLanguageAndCodes(AppLanguage language, string tw, string cn, string ko)
     {
@@ -168,6 +169,8 @@ public sealed class ProjectWorkspaceLayoutTests
     [AvaloniaTheory]
     [InlineData(AppLanguage.ZhTw, false)]
     [InlineData(AppLanguage.ZhTw, true)]
+    [InlineData(AppLanguage.ZhCn, false)]
+    [InlineData(AppLanguage.ZhCn, true)]
     [InlineData(AppLanguage.EnUs, false)]
     [InlineData(AppLanguage.EnUs, true)]
     public async Task LongNamesStayBoundedAndVirtualizedSelectionSurvivesScroll(AppLanguage language, bool dark)
@@ -243,7 +246,9 @@ public sealed class ProjectWorkspaceLayoutTests
     [AvaloniaTheory]
     [InlineData(1024, 640, AppLanguage.ZhTw)]
     [InlineData(1120, 740, AppLanguage.ZhTw)]
+    [InlineData(1024, 640, AppLanguage.ZhCn)]
     [InlineData(1024, 640, AppLanguage.EnUs)]
+    [InlineData(1120, 740, AppLanguage.ZhCn)]
     [InlineData(1120, 740, AppLanguage.EnUs)]
     public async Task InspectorActionsRemainInsideCardAndReachable(int width, int height, AppLanguage language)
     {

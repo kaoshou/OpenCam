@@ -9,8 +9,9 @@ using ScreenRecorder.Media.FFmpeg;
 namespace ScreenRecorder.Platform.Linux;
 
 /// <summary>Linux glibc bound-FD frame / bounded PCM extraction. No media path is reopened.</summary>
-public sealed class LinuxProjectMediaProcess : IProjectMediaProcess, IProjectStreamingMediaProcess
+public sealed class LinuxProjectMediaProcess : IProjectMediaProcess, IProjectStreamingMediaProcess, IProjectMediaWorkerFactory
 {
+    public IProjectMediaProcess CreateWorker() => new LinuxProjectMediaProcess(_executable);
     private readonly string _executable;
     private readonly SemaphoreSlim _gate = new(1, 1);
 

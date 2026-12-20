@@ -73,6 +73,11 @@ public sealed class MacOsMicrophoneCapture : IMicrophoneCapture, IAudioLevelSour
                 CreateNoWindow = true
             };
             startInfo.ArgumentList.Add("--stdout");
+            if (!string.IsNullOrWhiteSpace(deviceId) && deviceId is not ("0" or "default_mic" or "default"))
+            {
+                startInfo.ArgumentList.Add("--input-uid");
+                startInfo.ArgumentList.Add(deviceId);
+            }
 
             _helperProcess = Process.Start(startInfo) ??
                 throw new InvalidOperationException(

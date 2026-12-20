@@ -46,7 +46,7 @@ public sealed partial class ProjectFfmpegExporter(IProjectMediaProcess process, 
         {
             ReportPhase(progress, RecordingExportPhase.Inspecting);
             var fast = profile.IsOriginal && !hasPointer
-                ? await TryFastExportAsync(owner, snapshot, plan, directory, temporary, exportId, Create, owned, progress, ct)
+                ? await TryFastExportAsync(owner, snapshot, plan.CompactForCopy(), directory, temporary, exportId, Create, owned, progress, ct)
                 : null;
             if (fast is not null) return fast;
             // A failed fast-path verification may already have reported 90%.
@@ -58,6 +58,7 @@ public sealed partial class ProjectFfmpegExporter(IProjectMediaProcess process, 
             var estimated = checked(plan.AudioSampleCount * 16 + plan.DurationTicks / TimeSpan.TicksPerSecond * 2_000_000 + 64 * 1024 * 1024);
             if (drive.AvailableFreeSpace < estimated)
                 throw new IOException("Insufficient space for lossless audio intermediates and the new MP4. Originals are unchanged.");
+            var renderSources = new ProjectRenderSources(owner);
             await using (var video = Create(videoName))
             await using (var audio = Create(audioName))
             {
@@ -69,7 +70,7 @@ public sealed partial class ProjectFfmpegExporter(IProjectMediaProcess process, 
                     var clip = plan.Clips[index];
                     ReportPhase(progress,RecordingExportPhase.Inspecting);
                     await using var source = ProjectPathPolicy.OpenSource(owner, clip.Source.RelativePath);
-                    await ValidateSource(source, clip.Source, ct);
+                    await renderSources.VerifyAsync(source, clip.Source, ct);
                     ReportPhase(progress,RecordingExportPhase.Rendering);
                     var frames=clip.EndFrame-clip.StartFrame;var samples=clip.EndAudioSample-clip.StartAudioSample;
                     var videoProgress=new ExportFractionProgress(p=>ReportRender(Work(completedFrames+p*frames,completedSamples)));
@@ -141,7 +142,7 @@ public sealed partial class ProjectFfmpegExporter(IProjectMediaProcess process, 
                 directory.DeleteOwnedFile(name);
                 owned.Remove(name);
             }
-            ct.ThrowIfCancellationRequested();
+            await renderSources.CheckBeforePublishAsync(ct);
             var final = directory.PublishVerified(temporary, $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{exportId:N}.mp4");
             owned.Remove(temporary);
             progress.Report(1);

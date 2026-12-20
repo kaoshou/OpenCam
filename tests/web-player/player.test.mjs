@@ -23,7 +23,7 @@ function setup(data = {format:'opencam.web-player',schemaVersion:1,title:'教材
   chapters:[{title:'介紹',start:0,end:4},{title:'示範 </script>',start:4,end:8},{title:'整理',start:8,end:12}]},saved={},browserLanguage){
   const ids = Object.fromEntries(['video','error','title','summary','chapters','now','speed','stage','layout','controls',
     'seek','play','mute','volume','current-time','total-time','wide','fullscreen',
-    'caption-button','caption-menu','caption-language','caption-overlay','caption-text','caption-size','caption-size-value',
+    'caption-button','caption-menu','caption-language','secondary-control','secondary-language','secondary-text','caption-overlay','caption-text','caption-size','caption-size-value',
     'caption-theme','caption-opacity','caption-position','caption-reset','chapter-tab','transcript-tab','chapter-panel',
     'transcript-panel','transcript-language','transcript-search','transcript-list','transcript-status','transcript-more','transcript-follow','sidebar','player',
     'reading-button','reading-menu','reading-close','reading-size','reading-size-value','reading-spacing','reading-theme','reading-reset','reading-timestamps','download-html','download-txt','download-status','caption-close','skip-transcript','skip-player','skip-chapters','transcript-key-help','localized-credit'].map(id=>[id,new Element()]));
@@ -34,7 +34,7 @@ function setup(data = {format:'opencam.web-player',schemaVersion:1,title:'教材
     pause(){this.paused=true;this.dispatch('pause')}});
   ids.controls.append(ids.seek,ids.play,ids.mute,ids.volume,ids.speed,ids.wide,ids.fullscreen);
   ids.controls.append(ids['caption-button'],ids['caption-menu']);
-  ids['caption-menu'].append(ids['caption-language'],ids['caption-size'],ids['caption-theme'],ids['caption-opacity'],ids['caption-position'],ids['caption-reset']);
+  ids['caption-menu'].append(ids['caption-language'],ids['secondary-language'],ids['caption-size'],ids['caption-theme'],ids['caption-opacity'],ids['caption-position'],ids['caption-reset']);
   const document={getElementById:id=>ids[id],createElement:()=>new Element(),body:new Element(),documentElement:new Element(),listeners:{},activeElement:null,fullscreenElement:null,
     addEventListener(name,handler){(this.listeners[name]??=[]).push(handler)},dispatch(name,event={}){this.listeners[name]?.forEach(handler=>handler(event))},
     exitFullscreen(){this.fullscreenElement=null;this.dispatch('fullscreenchange');return Promise.resolve()}};
@@ -60,18 +60,18 @@ const subtitleLesson=()=>({format:'opencam.web-player',schemaVersion:1,title:'Su
     {id:'en',language:'en',label:'English',cues:[{start:0,end:3,text:'Lesson'}]}
   ]}});
 test('interface language resolves browser variants, configured defaults and restricted subsets',()=>{
-  for(const [browser,want] of [['zh-CN','zh-TW'],['zh-HK','zh-TW'],['ja-JP','ja'],['en-US','en'],['fr-FR','en'],[undefined,'zh-TW']]){
+  for(const [browser,want] of [['zh-CN','zh-CN'],['zh-SG','zh-CN'],['zh-Hans','zh-CN'],['zh-Hant','zh-TW'],['zh-HK','zh-TW'],['ja-JP','ja'],['en-US','en'],['fr-FR','en'],[undefined,'zh-TW']]){
     assert.equal(setup(subtitleLesson(),{},browser)['ui-language'].value,want);
   }
-  const codes=['zh-TW','en','ja'];
-  for(let mask=1;mask<8;mask++){
+  const codes=['zh-TW','zh-CN','en','ja'];
+  for(let mask=1;mask<(1<<codes.length);mask++){
     const enabled=codes.filter((_,i)=>mask&(1<<i));
     for(const configured of ['auto',...codes]){
       const lesson=subtitleLesson();lesson.uiLanguages={enabledLanguages:enabled,defaultLanguage:configured};
       for(const remembered of [null,'obsolete',...codes]){
         const ids=setup(lesson,{'opencam.uiLanguage':remembered},'ja-JP');
         const preferred=enabled.includes(remembered)?remembered:enabled.includes(configured)?configured:'ja';
-        const want=enabled.includes(preferred)?preferred:['en','zh-TW','ja'].find(x=>enabled.includes(x));
+        const want=enabled.includes(preferred)?preferred:['en','zh-TW','zh-CN','ja'].find(x=>enabled.includes(x));
         assert.equal(ids['ui-language'].value,want);
         assert.equal(ids['ui-language-control'].hidden,enabled.length===1);
       }
@@ -102,7 +102,7 @@ test('localized toggle names describe their current action',async()=>{
 test('denied storage keeps language selection functional',()=>{
   const denied=new Proxy({},{get(){throw Error('denied')},set(){throw Error('denied')}});
   const ids=setup(subtitleLesson(),denied,'zh-CN');
-  assert.equal(ids['ui-language'].value,'zh-TW');
+  assert.equal(ids['ui-language'].value,'zh-CN');
   ids['ui-language'].value='ja';ids['ui-language'].dispatch('change');
   assert.equal(ids.play.attributes['aria-label'],'再生');
 });
@@ -176,7 +176,7 @@ test('native accesskeys have unique focus destinations and keyboard help has no 
 test('English credit always appears and localized credit follows interface language',()=>{
   const ids=setup(subtitleLesson(),{},'en-US');
   assert.equal(ids['localized-credit'].hidden,true);
-  for(const language of ['zh-TW','ja','en']){
+  for(const language of ['zh-TW','zh-CN','ja','en']){
     ids['ui-language'].value=language;ids['ui-language'].dispatch('change');
     assert.equal(ids['localized-credit'].hidden,language==='en');
   }
@@ -292,7 +292,7 @@ test('subtitle appearance works without local storage and can reset',()=>{
   ids['caption-position'].value='top';ids['caption-position'].dispatch('change');
   assert.equal(ids['caption-overlay'].dataset.position,'top');
   ids['caption-reset'].dispatch('click');assert.equal(ids['caption-text'].style.fontSize,'100%');
-  assert.equal(ids['caption-overlay'].dataset.position,'bottom');
+  assert.equal(ids['caption-overlay'].dataset.position,'auto');
 });
 test('subtitle settings keep controls visible and still work on the full screen stage',async()=>{
   const ids=setup(subtitleLesson());
@@ -402,4 +402,95 @@ test('rapid full screen clicks issue only one pending request',async()=>{
   await new Promise(resolve=>setImmediate(resolve));
   ids.fullscreen.dispatch('click');assert.equal(ids.document.fullscreenElement,null);
   assert.equal(ids.stage.classList.contains('frame-fullscreen'),false);
+});
+
+function chooseCaption(ids,language,secondary=false){
+  const menu=ids[secondary?'secondary-language':'caption-language'];
+  menu.value=language;menu.dispatch('change');
+}
+test('secondary captions are opt-in, distinct, and only available with two usable tracks',()=>{
+  const single=subtitleLesson();single.subtitles.tracks.pop();
+  const broken=subtitleLesson();broken.subtitles.tracks[1].cues[0].end=0;
+  for(const ids of [setup(),setup(single),setup(broken)])assert.equal(ids['secondary-control'].hidden,true);
+  const ids=setup(subtitleLesson());
+  assert.equal(ids['secondary-control'].hidden,false);assert.equal(ids['secondary-text'].hidden,true);
+  assert.deepEqual(ids['secondary-language'].children.map(o=>o.value),['off','en']);
+  chooseCaption(ids,'tw',true);assert.equal(ids['secondary-language'].value,'off');
+  chooseCaption(ids,'en',true);
+  assert.equal(ids['secondary-text'].textContent,'Lesson');assert.equal(ids['secondary-text'].attributes.lang,'en');
+  assert.equal(ids['caption-text'].attributes.lang,'zh-TW');
+  ids['caption-size'].value='200';ids['caption-size'].dispatch('input');
+  assert.equal(ids['secondary-text'].style.fontSize,'170%');
+  assert.equal(ids['caption-overlay'].style['--caption-surface'],'rgba(0,0,0,0.78)');
+  assert.equal(ids.stage.style['--caption-scale'],2);
+  assert.equal(ids.stage.dataset.captions,'dual');
+  chooseCaption(ids,'off',true);assert.equal(ids['secondary-text'].hidden,true);
+  assert.equal(ids.stage.dataset.captions,'single');
+  assert.equal(ids['caption-text'].hidden,false);
+});
+test('changing primary swaps tracks without affecting time, playback, transcript or export defaults',()=>{
+  const lesson=subtitleLesson(),original=JSON.stringify(lesson),ids=setup(lesson);
+  ids.video.currentTime=1.2;ids.video.play();chooseCaption(ids,'en',true);chooseCaption(ids,'en');
+  assert.equal(ids['secondary-language'].value,'tw');assert.equal(ids['caption-text'].textContent,'Lesson');
+  assert.equal(ids['secondary-text'].textContent,'教材 <img onerror=alert(1)>\n重疊');
+  assert.equal(ids.video.currentTime,1.2);assert.equal(ids.video.paused,false);
+  assert.equal(ids['transcript-language'].value,'tw');assert.equal(JSON.stringify(lesson),original);
+  chooseCaption(ids,'off');assert.equal(ids['secondary-language'].disabled,true);
+  assert.equal(ids.stage.dataset.captions,'off');
+  assert.equal(ids['caption-overlay'].hidden,true);assert.equal(ids['secondary-text'].textContent,'');
+  chooseCaption(ids,'tw');assert.equal(ids['secondary-language'].value,'off');
+});
+test('secondary timing handles independent gaps, nested cues, reverse seeking and end of media',()=>{
+  const lesson=subtitleLesson();
+  lesson.subtitles.tracks[1].cues=[{start:2,end:3,text:'short'},{start:1,end:6,text:'long'},{start:2,end:2.5,text:'second'}];
+  const ids=setup(lesson);chooseCaption(ids,'en',true);
+  for(const [time,expected] of [[0,''],[2,'long\nshort\nsecond'],[2.5,'long\nshort'],[3,'long'],[6,''],[1,'long']]){
+    ids.video.currentTime=time;ids.video.dispatch('seeked');
+    assert.equal(ids['secondary-text'].textContent,expected);assert.equal(ids['secondary-text'].hidden,!expected);
+    assert.equal(ids['caption-text'].hidden,time>=3);assert.equal(ids['caption-overlay'].hidden,time>=6);
+  }
+  ids.video.ended=true;ids.video.dispatch('ended');assert.equal(ids['caption-overlay'].hidden,true);
+});
+test('preferences restore a valid pair and discard missing or duplicate tracks, even with repeated languages',()=>{
+  const saved={},lesson=subtitleLesson();
+  lesson.subtitles.tracks.push({...lesson.subtitles.tracks[1],id:'en2',label:'private.srt'});
+  const ids=setup(lesson,saved);chooseCaption(ids,'en2',true);
+  assert.deepEqual(ids['secondary-language'].children.slice(1).map(o=>o.textContent),['英文 (en) · 1','英文 (en) · 2']);
+  assert.equal(setup(lesson,saved)['secondary-language'].value,'en2');
+  lesson.subtitles.tracks.pop();assert.equal(setup(lesson,saved)['secondary-language'].value,'off');
+  saved['opencam.subtitle.Subtitles.lesson.secondary']='tw';
+  assert.equal(setup(lesson,saved)['secondary-language'].value,'off');
+  const blocked=new Proxy({},{get(){throw Error('blocked')},set(){throw Error('blocked')}});
+  const privateTab=setup(lesson,blocked);chooseCaption(privateTab,'en',true);
+  assert.equal(privateTab['secondary-text'].textContent,'Lesson');
+});
+
+test('position choice is remembered, safely migrated, and cleared by appearance reset',()=>{
+  const key='opencam.captionAppearance';
+  for(const [position,want] of [['top','top'],['middle','middle'],['bottom','auto'],['invalid','auto']]){
+    const ids=setup(subtitleLesson(),{[key]:JSON.stringify({position})});
+    assert.equal(ids['caption-position'].value,want);
+  }
+  const saved={};
+  for(const position of ['below','bottom','middle','top','auto','invalid']){
+    const ids=setup(subtitleLesson(),saved);chooseCaption(ids,'en',true);
+    ids['caption-position'].value=position;ids['caption-position'].dispatch('change');
+    const loaded=setup(subtitleLesson(),saved);
+    assert.equal(loaded['caption-position'].value,position==='invalid'?'auto':position);
+    assert.equal(loaded['secondary-language'].value,'en');
+  }
+});
+test('all four player languages have matching keys and placeholders and respect a restricted Chinese selection',()=>{
+  const catalogs=JSON.parse(runtime.split('const catalogs=')[1].split(';\n  const readPref')[0]);
+  assert.deepEqual(Object.keys(catalogs),['zh-TW','zh-CN','en','ja']);
+  for(const entries of Object.values(catalogs)){
+    assert.deepEqual(Object.keys(entries).sort(),Object.keys(catalogs.en).sort());
+    for(const [key,text] of Object.entries(entries)){
+      assert(text.trim()||key==='createdAfter');assert.deepEqual(text.match(/\{\w+\}/g)?.sort(),catalogs.en[key].match(/\{\w+\}/g)?.sort());
+    }
+  }
+  for(const [browser,want] of [['zh-Hans-SG','zh-TW'],['zh_Hant_CN','zh-CN']]){
+    const lesson=subtitleLesson();lesson.uiLanguages={enabledLanguages:[want,'en']};
+    assert.equal(setup(lesson,{},browser)['ui-language'].value,want);
+  }
 });

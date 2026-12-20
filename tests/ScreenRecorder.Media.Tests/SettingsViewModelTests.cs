@@ -2,6 +2,7 @@
 using ScreenRecorder.Core.Interfaces;
 using ScreenRecorder.Core.Localization;
 using ScreenRecorder.Core.Models;
+using ScreenRecorder.Infrastructure.Settings;
 using ScreenRecorder.UI.ViewModels;
 using Xunit;
 
@@ -68,12 +69,13 @@ public class SettingsViewModelTests
         var service = new MockSettingsService();
         var vm = new SettingsViewModel(service);
         await vm.LoadSettingsAsync();
+        vm.WebSimplifiedChineseEnabled = false;
         vm.WebEnglishEnabled = false;
         vm.WebJapaneseEnabled = false;
         vm.WebChineseEnabled = false;
         Assert.True(vm.WebChineseEnabled);
         Assert.False(vm.CanDisableWebChinese);
-        Assert.Equal(3, service.CurrentSettings.WebPlayerLanguages.EnabledLanguages.Length);
+        Assert.Equal(4, service.CurrentSettings.WebPlayerLanguages.EnabledLanguages.Length);
         vm.WebJapaneseEnabled = true;
         vm.SelectedWebDefault = vm.AvailableWebDefaults.Single(x => x.Code == "ja");
         vm.WebJapaneseEnabled = false;
@@ -84,26 +86,78 @@ public class SettingsViewModelTests
         Assert.True(reloaded.WebChineseEnabled);
         Assert.False(reloaded.WebEnglishEnabled);
         Assert.False(reloaded.WebJapaneseEnabled);
+        Assert.False(reloaded.WebSimplifiedChineseEnabled);
     }
 
     [Avalonia.Headless.XUnit.AvaloniaFact]
-    public async Task JapaneseLanguage_CanBeSelectedSavedAndReloaded()
+    public async Task SimplifiedChineseCanBeTheOnlyWebPlayerLanguage()
     {
         var service = new MockSettingsService();
         var vm = new SettingsViewModel(service);
+        await vm.LoadSettingsAsync();
+        vm.SelectedWebDefault = vm.AvailableWebDefaults.Single(x => x.Code == "zh-CN");
+        vm.WebChineseEnabled = vm.WebJapaneseEnabled = vm.WebEnglishEnabled = false;
+        Assert.False(vm.CanDisableWebSimplifiedChinese);
+        vm.WebSimplifiedChineseEnabled = false;
+        Assert.True(vm.WebSimplifiedChineseEnabled);
+        await vm.SaveCommand.ExecuteAsync(null);
+        var reloaded = new SettingsViewModel(service);
+        await reloaded.LoadSettingsAsync();
+        Assert.Equal("zh-CN", reloaded.SelectedWebDefault?.Code);
+        Assert.Equal("zh-CN", Assert.Single(service.CurrentSettings.WebPlayerLanguages.EnabledLanguages));
+        reloaded.WebChineseEnabled = true;
+        reloaded.WebSimplifiedChineseEnabled = false;
+        Assert.Equal("auto", reloaded.SelectedWebDefault?.Code);
+    }
+
+    [Theory]
+    [InlineData("zh", AppLanguage.ZhTw)]
+    [InlineData("zh-CN", AppLanguage.ZhCn)]
+    [InlineData("ZH_Hans", AppLanguage.ZhCn)]
+    [InlineData("ja-JP", AppLanguage.JaJp)]
+    [InlineData("en", AppLanguage.EnUs)]
+    public void DesktopLanguageArgumentIsSharedWithScreenshots(string code, AppLanguage expected)
+    {
+        Assert.Equal(expected, ScreenRecorder.UI.App.LanguageArgument(["--lang", code]));
+        Assert.Equal(expected, ScreenRecorder.UI.App.LanguageArgument(["--screenshot", "preview.png", "--lang", code]));
+        Assert.Null(ScreenRecorder.UI.App.LanguageArgument(["--lang"]));
+        Assert.Null(ScreenRecorder.UI.App.LanguageArgument(["--lang", "unsupported"]));
+    }
+
+    [Avalonia.Headless.XUnit.AvaloniaTheory]
+    [InlineData(AppLanguage.JaJp, "設定を保存")]
+    [InlineData(AppLanguage.ZhCn, "保存设置")]
+    public async Task DesktopLanguageCanBeSelectedSavedAndReloaded(AppLanguage language, string saveLabel)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(directory.FullName, "preferences.json");
+        var service = new SettingsService(path);
+        using var vm = new SettingsViewModel(service);
         var original = vm.Strings.CurrentLanguage;
         try
         {
+            await service.SaveSettingsAsync(new UserSettings { WebPlayerLanguages = new()
+                { EnabledLanguages = ["ja"], DefaultLanguage = "ja" } });
             await vm.LoadSettingsAsync();
-            vm.SelectedLanguage = Assert.Single(vm.AvailableLanguages, option => option.Language == AppLanguage.JaJp);
+            Assert.Equal(4, vm.AvailableLanguages.Count);
+            vm.SelectedLanguage = Assert.Single(vm.AvailableLanguages, option => option.Language == language);
             await vm.SaveCommand.ExecuteAsync(null);
-            Assert.Equal(AppLanguage.JaJp, service.CurrentSettings.Language);
-            Assert.Equal("設定を保存", vm.Strings["SaveSettings"]);
-            var reloaded = new SettingsViewModel(service);
+            Assert.Equal(saveLabel, vm.Strings["SaveSettings"]);
+            vm.Strings.CurrentLanguage = AppLanguage.ZhTw;
+            var reopened = new SettingsService(path);
+            var settings = await reopened.LoadSettingsAsync();
+            Assert.Equal(language, settings.Language);
+            Assert.Equal(new[] { "ja" }, settings.WebPlayerLanguages.EnabledLanguages);
+            Assert.Equal("ja", settings.WebPlayerLanguages.DefaultLanguage);
+            using var reloaded = new SettingsViewModel(reopened);
             await reloaded.LoadSettingsAsync();
-            Assert.Equal(AppLanguage.JaJp, reloaded.SelectedLanguage?.Language);
+            Assert.Equal(language, reloaded.SelectedLanguage?.Language);
         }
-        finally { vm.Strings.CurrentLanguage = original; }
+        finally
+        {
+            vm.Strings.CurrentLanguage = original;
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]

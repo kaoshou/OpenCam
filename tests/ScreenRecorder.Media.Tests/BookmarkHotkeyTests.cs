@@ -98,7 +98,7 @@ public sealed class BookmarkHotkeyTests
         }
         finally {vm.Cleanup();}
     }
-    private sealed class FakeHotkeys : IGlobalHotkeyService
+    internal sealed class FakeHotkeys : IGlobalHotkeyService
     {
         public Dictionary<int, (int, uint)> Active = []; public int Reject; public bool FailRelease;
         public event EventHandler? HotkeyPressed { add { } remove { } }

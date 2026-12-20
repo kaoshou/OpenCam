@@ -1,6 +1,6 @@
 # OpenCam Complete User Guide (English)
 
-> This guide covers OpenCam v1.4.1. Linux is Beta.
+> This guide covers OpenCam v1.5.0 (test build). Download links and installation commands below still refer to the published v1.4.1 release. Linux is in beta.
 
 ## Recording monitor
 
@@ -9,6 +9,16 @@ The monitor bar is enabled on first use. OpenCam remembers your choice under **S
 The bar opens at the top of the display being recorded. Drag the timer to another display to monitor the same recording there. Pausing or hiding and reopening the bar keeps it on that display for the current recording.
 
 An upright, filled pushpin keeps the bar expanded. Select it again to collapse the bar to its timer. An active alert keeps it expanded. Hover over or select the timer to expand it again. Under **More actions**, you can stop recording or hide the bar. To bring it back, select **Show recording monitor** in the main window or **Recording monitor** in the OpenCam tray menu. In tests on macOS and Ubuntu X11, the visible bar appeared in recordings when it was inside the capture area. To keep the capture area clear, hide the bar under **More actions**. On Windows, OpenCam asks Windows Graphics Capture to exclude the bar. Check a short recording before an important session.
+
+### Adjust audio while recording
+
+Select the meters on the monitor bar to adjust or mute the microphone and system audio separately. Changes affect future audio only. Both sources are mixed into one track.
+
+![Recording levels and sources on the monitor bar](images/preview_live_audio_enus.png)
+
+To replace a microphone or turn sources on or off, choose **Change audio sources**, then **Save segment and switch**. **Recording pauses during the switch.** Confirm the new sources and check that the timer is advancing before continuing your lesson. Use mute for a temporary silence.
+
+By default, OpenCam warns after 30 seconds of silent or very quiet microphone input. Check mute, the device connection and the meter. A waiting system audio meter is expected when nothing is playing.
 
 ## Screen annotations
 
@@ -355,9 +365,10 @@ Original project MKVs must be retained for reopening, editing and continued reco
 
 ### General and Language
 
-- **Language**: Traditional Chinese, English (US) or Japanese for the application interface.
-- **Web player interface languages**: Enable Traditional Chinese, English and/or Japanese, keeping at least one. Choose Automatic (browser preference) or an enabled fixed default. Disabling the fixed default restores Automatic. A single enabled language hides the web language selector.
-- Viewers can switch the interface at the top right; their choice is remembered when browser storage is available. Automatic maps all Chinese variants to Traditional Chinese, Japanese to Japanese, unsupported languages to English, and unavailable browser language to Traditional Chinese. If that language is disabled, the fallback order is English, Traditional Chinese, Japanese among enabled languages.
+- Under **General & Language**, choose Traditional Chinese, Simplified Chinese, English (US) or Japanese in **Display Language**, then select **Save Settings**. OpenCam remembers this choice the next time it opens. The exported web player has separate language settings.
+- **Web player interface languages** include Traditional Chinese, Simplified Chinese, English and Japanese. New settings enable all four. Existing selections are preserved. To add Simplified Chinese, select “简体中文”, save and export again. At least one language is required. With one language the player hides the language selector.
+- Viewers can switch languages at the top right. A saved viewer preference takes priority over the configured default when available. Disabling the configured default restores automatic selection.
+- Automatic selection uses Simplified Chinese for zh-CN, zh-SG and zh-Hans, and Traditional Chinese for other Chinese locales. If one Chinese variant is disabled, the other is preferred. Japanese locales use Japanese. Other languages default to English, and a missing browser locale defaults to Traditional Chinese.
 - Settings apply only to future exports, not existing folders. Interface language is separate from captions/transcripts; switching it preserves playback position, search and caption choices.
 - **Open output folder when recording finishes**: Opens the output location after an MP4 is created successfully.
 - **Minimize when recording starts**: The same option shown on the main window.

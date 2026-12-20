@@ -12,6 +12,8 @@ public sealed class ProjectExportFileDialogTests : IDisposable
     [Avalonia.Headless.XUnit.AvaloniaTheory]
     [InlineData(ScreenRecorder.Core.Localization.AppLanguage.ZhTw, true, "請選擇新檔名", "更換檔名")]
     [InlineData(ScreenRecorder.Core.Localization.AppLanguage.ZhTw, false, "請選擇新檔名", "取消")]
+    [InlineData(ScreenRecorder.Core.Localization.AppLanguage.ZhCn, true, "请选择新文件名", "更换文件名")]
+    [InlineData(ScreenRecorder.Core.Localization.AppLanguage.ZhCn, false, "请选择新文件名", "取消")]
     [InlineData(ScreenRecorder.Core.Localization.AppLanguage.EnUs, true, "Choose a new filename", "Choose another name")]
     [InlineData(ScreenRecorder.Core.Localization.AppLanguage.EnUs, false, "Choose a new filename", "Cancel")]
     public async Task ConflictDialogUsesLocalizedChoices(ScreenRecorder.Core.Localization.AppLanguage language,

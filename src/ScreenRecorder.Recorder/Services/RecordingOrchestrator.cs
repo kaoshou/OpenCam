@@ -399,7 +399,7 @@ public partial class RecordingOrchestrator : IAsyncDisposable
             if (!_engine.IsRunning) throw new EncoderStartupException("Encoder exited during startup.");
             session.EncoderSelection ??= selection with { Encoder = _engine.ActiveEncoder };
             session.CaptureSelection = _engine.ActiveCapture;
-            session.SegmentFilePaths.Add(path);
+            lock (_lock) session.SegmentFilePaths.Add(path);
             confirmed = true;
             _unconfirmedAttemptPath = null;
             session.ErrorMessage = null;
@@ -716,6 +716,16 @@ public partial class RecordingOrchestrator : IAsyncDisposable
         catch (Exception ex)
         {
             Log.Error(ex, "暫停錄影處置發生錯誤");
+            // A failed segment close must not leave a producer running behind a
+            // paused project. Only flush its bound output after confirmed shutdown.
+            if (_engine != null && _currentSession is { CompletionPolicy: ProjectCompletionPolicy.KeepProjectSources } failed)
+            {
+                RecordRecorderEngineError(ex.Message);
+                _stateMachine.ForceTransition(RecordingState.Failed, ex.Message);
+                failed.State = RecordingState.Failed;
+                failed.ErrorMessage = ex.Message;
+                if (await TryCleanupAfterFailureAsync()) await TrySaveAfterFailureAsync(failed);
+            }
             return (false, ex.Message);
         }
     }
@@ -1006,6 +1016,23 @@ public partial class RecordingOrchestrator : IAsyncDisposable
         }
     }
 
+    private readonly RecordingTelemetryStorage _telemetryStorage = new();
+
+    internal TimeSpan ElapsedRecordingTime => _currentSession is null ? TimeSpan.Zero :
+        _stateMachine.CurrentState == RecordingState.Paused ? _accumulatedDuration :
+        _accumulatedDuration + (_engine?.CurrentRecordedTime ?? TimeSpan.Zero);
+
+    public async Task<LiveMixStatus?> SetLiveMixAsync(LiveMix mix, CancellationToken ct = default)
+    {
+        if (!await _lifecycleGate.WaitAsync(0, ct)) return null;
+        try
+        {
+            if (CurrentState != RecordingState.Recording || _engine is not ILiveMixEngine live) return null;
+            return await live.SetMixAsync(mix, ct);
+        }
+        finally { _lifecycleGate.Release(); }
+    }
+
     public RecorderTelemetry GetTelemetry()
     {
         var session = _currentSession;
@@ -1014,25 +1041,8 @@ public partial class RecordingOrchestrator : IAsyncDisposable
             return new RecorderTelemetry { State = _stateMachine.CurrentState };
         }
 
-        var currentSegmentElapsed = _engine?.CurrentRecordedTime ?? TimeSpan.Zero;
-        var elapsed = _stateMachine.CurrentState == RecordingState.Paused 
-            ? _accumulatedDuration 
-            : _accumulatedDuration + currentSegmentElapsed;
-
-        long totalFileSize = 0;
-        var segments = session.SegmentFilePaths.Count > 0 ? session.SegmentFilePaths : new List<string> { session.WorkingFilePath };
-        foreach (var seg in segments)
-        {
-            if (File.Exists(seg))
-            {
-                try { totalFileSize += new FileInfo(seg).Length; }
-                catch (Exception ex)
-                {
-                    Log.Debug(ex, "讀取錄影分段大小失敗: {SegmentPath}", seg);
-                }
-            }
-        }
-
+        var elapsed = ElapsedRecordingTime;
+        var totalFileSize = _telemetryStorage.Measure(session, _lock, Environment.TickCount64, RecordingTelemetryStorage.Length);
         var freeSpace = _storageService.GetAvailableFreeSpaceBytes(session.WorkingDirectory);
         var health = SnapshotRecorderHealth(DateTimeOffset.UtcNow);
 
@@ -1046,6 +1056,8 @@ public partial class RecordingOrchestrator : IAsyncDisposable
             WorkingFilePath = session.WorkingFilePath,
             FinalFilePath = session.FinalFilePath,
             CurrentFileSizeBytes = totalFileSize,
+            LiveAudio = (_engine as ILiveMixEngine)?.MixStatus is { } status
+                ? status with { RecoverySilence = session.Configuration.IsRecoverySilenceMode } : null,
             DroppedFrames = health.DroppedFrames,
             AvailableDiskSpaceBytes = freeSpace,
             IsVideoCaptureHealthy = health.VideoHealthy,
@@ -1206,6 +1218,8 @@ public partial class RecordingOrchestrator : IAsyncDisposable
     {
         TraceWatchdogSchedule("entered", queuedAt);
         var iterations = 0;
+        long? previousResident = null;
+        long lastSample = 0;
         try
         {
             while (!ct.IsCancellationRequested)
@@ -1280,11 +1294,23 @@ public partial class RecordingOrchestrator : IAsyncDisposable
                     WatchdogWarningOccurred?.Invoke(this, health.Warning);
                 }
 
-                var ws = Environment.WorkingSet;
-                if (ws > 2L * 1024 * 1024 * 1024)
+                // Keep optional diagnostics off the capture path and separate from safety decisions.
+                var now = Environment.TickCount64;
+                if (previousResident is null || now - lastSample >= 60000)
                 {
-                    Log.Warning("看門狗監測：主程序記憶體用量偏高: {MB} MB", ws / (1024 * 1024));
+                    lastSample = now;
+                    try
+                    {
+                        var resident = Environment.WorkingSet;
+                        Log.Information("Recorder sample: resident {ResidentBytes}, delta {ResidentDelta}, managed {ManagedBytes}, active segment {SegmentBytes}, helper resident {HelperBytes}",
+                            resident, resident - (previousResident ?? resident), GC.GetTotalMemory(false), currentSize,
+                            (_engine as ObsScreenRecorderEngine)?.HelperResidentBytes);
+                        previousResident = resident;
+                    }
+                    catch (Exception ex) { Log.Debug(ex, "Recorder resource sample unavailable."); }
                 }
+                if (Environment.WorkingSet > 2L * 1024 * 1024 * 1024)
+                    Log.Warning("看門狗監測：主程序記憶體用量偏高: {MB} MB", Environment.WorkingSet / (1024 * 1024));
             }
         }
         catch (OperationCanceledException) { }

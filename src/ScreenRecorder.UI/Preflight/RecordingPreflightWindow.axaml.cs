@@ -40,6 +40,7 @@ public partial class RecordingPreflightWindow : Window
         _configuration = JsonSerializer.Deserialize<RecordingConfiguration>(JsonSerializer.Serialize(configuration))!;
         _send = send;
         InitializeComponent();
+        InspectAudio.Content = Strings["PreflightInspect"];
         Title = Heading.Text = Strings["PreflightTitle"];
         Privacy.Text = Strings["PreflightPrivacy"];
         MicrophoneLabel.Text = Strings["PreflightMicrophone"]; SystemLabel.Text = Strings["PreflightSystem"];
@@ -96,9 +97,9 @@ public partial class RecordingPreflightWindow : Window
     }
     private void Render()
     {
+        if (PreparationState is not null) { RenderPlaceholder(); return; }
         var status = _model.Status;
         _model.AudioBalancePending = _volumePending;
-        SilenceNotice.Text = _model.SilenceNoticeKey is { } notice ? Strings[notice] : "";
         var microphoneEnabled = _configuration.AudioSource is AudioSourceType.MicrophoneOnly or AudioSourceType.SystemAndMicrophone;
         var systemEnabled = _configuration.AudioSource is AudioSourceType.SystemOnly or AudioSourceType.SystemAndMicrophone;
         MicrophoneLabel.Text = Strings[microphoneEnabled ? "PreflightMicrophone" : "PreflightMicrophoneDisabled"];
@@ -126,7 +127,7 @@ public partial class RecordingPreflightWindow : Window
             ? measured : (AudioLevelSample?)null;
         MixMeter.Value = mix?.Rms ?? 0;
         var overload = mix is { Peak: >= .98 };
-        MixMeter.Foreground = overload ? Brushes.OrangeRed : Brush.Parse("#2563EB");
+        MixMeter.Foreground = overload ? Brushes.OrangeRed : MixBlue;
         MixStatus.Text = Strings[_volumePending ? "PreflightVolumeUpdating" : overload ? "PreflightMixHigh" :
             mix is null ? "PreflightMixWaiting" : "PreflightMixLive"];
         VolumeNotice.Text = _volumeChanged && (_volumePending || !status.HasTrial) ? Strings["PreflightVolumeChanged"] : "";
@@ -138,13 +139,36 @@ public partial class RecordingPreflightWindow : Window
         RecheckButton.IsEnabled = !_model.Busy && !_volumePending && status.Phase != PreflightPhase.Stopping;
         DisableMicrophone.IsEnabled = !_model.Busy && _configuration.AudioSource is AudioSourceType.MicrophoneOnly or AudioSourceType.SystemAndMicrophone;
         DisableSystem.IsEnabled = !_model.Busy && _configuration.AudioSource is AudioSourceType.SystemOnly or AudioSourceType.SystemAndMicrophone;
-        ErrorLabel.IsVisible = status.ErrorCode is not null || _model.ConnectionFailed;
-        if (status.ErrorCode is not null) ErrorLabel.Text = Strings["PreflightFailed"];
-        if (_model.ConnectionFailed) ErrorLabel.Text = Strings["PreflightConnectionError"];
         RenderPlaceholder();
     }
+
+    private static readonly IBrush MixBlue = Brush.Parse("#2563EB");
+    private Slider? _noticeSource;
+
+    private void UpdateNotice()
+    {
+        var (key, mic) = _model.Guidance(_configuration);
+        if (PreparationState is not null || _closing || key is null)
+        {
+            SilenceArea.IsVisible = false;
+            _noticeSource = null;
+            return;
+        }
+        _noticeSource = mic switch { true => MicrophoneVolume, false => SystemVolume, null => null };
+        InspectAudio.IsVisible = _noticeSource?.IsEnabled == true;
+        SilenceNotice.Text = Strings[key];
+        SilenceArea.IsVisible = true;
+    }
+
+    private void OnInspectAudio(object? sender, RoutedEventArgs e)
+    {
+        _noticeSource?.Focus(Avalonia.Input.NavigationMethod.Tab);
+        _noticeSource?.BringIntoView();
+    }
+
     private void RenderPlaceholder()
     {
+        UpdateNotice();
         if (PreparationState is { } preparation)
         {
             StatusMessage.Text = Strings[preparation == RecordingPreparationState.Failed ? "RecordingPreparationFailed" :
@@ -176,7 +200,7 @@ public partial class RecordingPreflightWindow : Window
     }
     private void Failure()
     { _model.ConnectionFailed = true;
-        ErrorLabel.IsVisible = true; ErrorLabel.Text = Strings["PreflightConnectionError"]; RecheckButton.IsEnabled = true; RenderPlaceholder(); }
+        RecheckButton.IsEnabled = true; RenderPlaceholder(); }
     private async Task ActionAsync(string command)
     {
         if (!await _action.WaitAsync(0)) return;
@@ -325,7 +349,7 @@ public partial class RecordingPreflightWindow : Window
         AudioCards.IsVisible = AudioActions.IsVisible = StartButton.IsVisible = false;
         MixArea.IsVisible = false;
         SilenceArea.IsVisible = false;
-        TrialProgress.IsVisible = ErrorLabel.IsVisible = false;
+        TrialProgress.IsVisible = false;
         CancelButton.IsEnabled = state == RecordingPreparationState.Failed;
         CancelButton.Content = Strings[state == RecordingPreparationState.Failed ? "Close" : "Cancel"];
         Heading.Text = Title = Strings[state == RecordingPreparationState.Failed

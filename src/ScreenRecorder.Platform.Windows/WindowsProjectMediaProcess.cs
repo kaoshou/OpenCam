@@ -10,8 +10,9 @@ using ScreenRecorder.Media.Projects;
 namespace ScreenRecorder.Platform.Windows;
 
 /// <summary>FFmpeg receives only the bound file handles and private output pipes. No source path is reopened.</summary>
-public sealed class WindowsProjectMediaProcess : IProjectMediaProcess, IProjectStreamingMediaProcess
+public sealed class WindowsProjectMediaProcess : IProjectMediaProcess, IProjectStreamingMediaProcess, IProjectMediaWorkerFactory
 {
+    public IProjectMediaProcess CreateWorker() => new WindowsProjectMediaProcess(executable);
     private readonly string executable;
     private readonly SemaphoreSlim gate = new(1, 1);
     public WindowsProjectMediaProcess(string executable)
@@ -68,12 +69,16 @@ public sealed class WindowsProjectMediaProcess : IProjectMediaProcess, IProjectS
                     life.Token.ThrowIfCancellationRequested();
                     if (outputTask.IsCompleted) await outputTask;
                     if (errorTask.IsCompleted) await errorTask;
-                    var progress = counted.Count + (destination?.Length ?? 0) + child.InputPosition;
-                    if (last != progress) { last = progress; activity.Restart(); }
-                    if (destination is not null && destination.Length > limit)
+                    var written = destination?.Length ?? 0;
+                    if (written > limit)
                         throw new InvalidDataException("Media output limit exceeded.");
-                    if (job.IsLongRunning && activity.Elapsed > TimeSpan.FromSeconds(30))
-                        throw new TimeoutException("Media process stopped making progress.");
+                    if (job.IsLongRunning)
+                    {
+                        var progress = counted.Count + written + child.InputPosition;
+                        if (last != progress) { last = progress; activity.Restart(); }
+                        if (activity.Elapsed > TimeSpan.FromSeconds(30))
+                            throw new TimeoutException("Media process stopped making progress.");
+                    }
                     await Task.Delay(10, life.Token);
                 }
                 await Task.WhenAll(outputTask, errorTask);

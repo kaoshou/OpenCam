@@ -1,7 +1,9 @@
 {
-  "version": "1.2.0",
-  "capturedAt": "2026-10-29",
-  "capture": "Avalonia headless rendering of current UI with illustrative project and annotation data",
+  "version": "1.5.0",
+  "capturedAt": "2026-12-20",
+  "capture": "Home, audio check and live controls rendered with sample data in Avalonia on macOS. Settings captured from the packaged macOS app. Editor and subtitles use the earlier demonstration project.",
   "editorMedia": "Original authored teaching illustration and demonstration subtitle tracks",
-  "acceptanceEvidence": false
+  "acceptanceEvidence": false,
+  "editorVersion": "1.2.0",
+  "editorCapturedAt": "2026-10-29"
 }

@@ -36,15 +36,17 @@ public partial class RecordingEncoderLifecycleTests
 
 public sealed class WebPlayerExportTests
 {
-    [Fact]
-    public async Task WebExportSnapshotsEnabledLanguages()
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("zh-CN")]
+    public async Task WebExportSnapshotsEnabledLanguages(string language)
     {
         var root = Directory.CreateTempSubdirectory("opencam-web-languages-");
         try
         {
             await using var owner = await new JsonProjectStore().CreateAsync(root.FullName, "Languages");
             var options = new ScreenRecorder.Core.Models.WebPlayerLanguageOptions
-                { EnabledLanguages = ["ja"], DefaultLanguage = "ja" };
+                { EnabledLanguages = [language], DefaultLanguage = language };
             var exporter = new ProjectWebPlayerExporter(new VideoFixtureExporter(false), options);
             options.EnabledLanguages[0] = "en";
             var result = await exporter.ExportAsync(owner, Fixture(), root.FullName, Guid.NewGuid(), new Progress<double>(), default);
@@ -52,8 +54,8 @@ public sealed class WebPlayerExportTests
             var script = await File.ReadAllTextAsync(Path.Combine(Path.GetDirectoryName(result.FinalPath)!, "opencam-player.js"));
             using var doc = JsonDocument.Parse(script[(script.IndexOf(" = ", StringComparison.Ordinal) + 3)..].Trim().TrimEnd(';'));
             var policy = doc.RootElement.GetProperty("uiLanguages");
-            Assert.Equal("ja", policy.GetProperty("defaultLanguage").GetString());
-            Assert.Equal("ja", Assert.Single(policy.GetProperty("enabledLanguages").EnumerateArray()).GetString());
+            Assert.Equal(language, policy.GetProperty("defaultLanguage").GetString());
+            Assert.Equal(language, Assert.Single(policy.GetProperty("enabledLanguages").EnumerateArray()).GetString());
         }
         finally { root.Delete(true); }
     }
@@ -69,8 +71,11 @@ public sealed class WebPlayerExportTests
             await File.WriteAllTextAsync(path, "1\n00:00:01,000 --> 00:00:02,000\n教材 </script>");
             ProjectSubtitleTrack track;
             await using (var input = File.OpenRead(path)) track = await ProjectSubtitleStore.ImportAsync(owner, input, "zh-TW.srt", "zh-TW");
+            await File.WriteAllTextAsync(path, "1\n00:00:00,500 --> 00:00:02,500\nLesson");
+            ProjectSubtitleTrack english;
+            await using (var input = File.OpenRead(path)) english = await ProjectSubtitleStore.ImportAsync(owner, input, "en.srt", "en");
             var p = Fixture() with { ProjectId = owner.Current.ProjectId, SchemaVersion = 4,
-                Subtitles = new([track], track.Id) };
+                Subtitles = new([track, english], track.Id) };
             var exporter = new ProjectWebPlayerExporter(new VideoFixtureExporter(false));
             var result = await exporter.ExportAsync(owner, p, root.FullName, Guid.NewGuid(), new Progress<double>(), default);
             Assert.True(result.Success, result.Error);
@@ -81,6 +86,12 @@ public sealed class WebPlayerExportTests
             using var doc = JsonDocument.Parse(script[(script.IndexOf(" = ", StringComparison.Ordinal) + 3)..].Trim().TrimEnd(';'));
             Assert.True(doc.RootElement.TryGetProperty("subtitles", out var data) && data.ValueKind == JsonValueKind.Object);
             Assert.Equal(track.Id.ToString(), data.GetProperty("defaultTrackId").GetString());
+            Assert.Contains("id=\"secondary-language\"", await File.ReadAllTextAsync(Path.Combine(folder, "index.html")));
+            Assert.Equal(2, data.GetProperty("tracks").GetArrayLength());
+            var translated = data.GetProperty("tracks")[1];
+            Assert.Equal(english.Id.ToString(), translated.GetProperty("id").GetString());
+            Assert.Equal("Lesson", translated.GetProperty("cues")[0].GetProperty("text").GetString());
+            Assert.Equal(0.5, translated.GetProperty("cues")[0].GetProperty("start").GetDouble());
             var cue = data.GetProperty("tracks")[0].GetProperty("cues")[0];
             Assert.Equal(1, cue.GetProperty("start").GetDouble());
             Assert.Equal(2, cue.GetProperty("end").GetDouble());

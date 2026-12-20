@@ -33,12 +33,15 @@ public sealed class RecordingStartConfirmationTests
     [Fact]
     public async Task SettingsWriteFailureRestoresOriginalShortcut()
     {
-        var vm = new SettingsViewModel(new FailedSettings()); await vm.LoadSettingsAsync();
-        string? registered = null;
-        vm.TryApplyHotkeys = s => { registered = s.BookmarkHotkeyKey; return null; };
+        using var vm = new SettingsViewModel(new FailedSettings());
+        await vm.LoadSettingsAsync();
+        var registered = new List<string>();
+        vm.TryApplyHotkeys = s => { registered.Add(s.BookmarkHotkeyKey); return null; };
         vm.SelectedBookmarkKey = vm.AvailableKeys.Single(k => k.KeyName == "S");
         await vm.SaveAsync();
-        Assert.Equal("M", registered); Assert.Contains("disk full", vm.ErrorMessage);
+        Assert.Equal(["S", "M"], registered);
+        Assert.Equal(vm.Strings["SettingsWriteFailed"], vm.ErrorMessage);
+        Assert.Null(vm.SuccessMessage);
     }
     private sealed class FailedSettings : ScreenRecorder.Core.Interfaces.ISettingsService
     {

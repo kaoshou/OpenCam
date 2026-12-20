@@ -29,7 +29,7 @@ const safeData=data=>'window.OpenCamPlayerData = '+JSON.stringify(data).replaceA
 await writeFile(join(out,'player/index.html'),template.replaceAll('%%TITLE%%',lesson.title));
 await writeFile(join(out,'player/opencam-player.js'),safeData(lesson));
 const ffmpeg=process.env.FFMPEG_PATH||'ffmpeg';
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,channel:process.env.OPENCAM_BROWSER_CHANNEL});
 const poster=await browser.newPage({viewport:{width:1280,height:720}});
 await poster.setContent('<body style="margin:0;padding:64px 70px;box-sizing:border-box;width:1280px;height:720px;background:#14253f;color:white;font-family:system-ui"><article style="height:100%;box-sizing:border-box;padding:46px 38px;background:#1e3554;border-radius:16px"><div style="color:#93c5fd;letter-spacing:3px;border-left:4px solid #7dd3fc;padding-left:20px">OPENCAM / LEARNING FOR EVERYONE</div><h1 style="margin:90px 0 30px;font-size:60px;letter-spacing:-2px">Read at your own pace.</h1><p style="font-size:30px;color:#cbd5e1">Listen. Read. Explore.</p><hr style="margin:62px 0 30px;border:0;background:#60a5fa;width:400px;height:3px"><p style="color:#93c5fd">01 / A more comfortable learning experience · Synthetic demo</p></article>');
 await poster.screenshot({path:join(out,'poster.png')});await poster.close();
@@ -58,15 +58,15 @@ async function check(name,fn){try{await fn();checks.push({name,result:'PASS'});c
 const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});
 const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
 async function goto(path){await page.goto(base+path);await page.waitForTimeout(150);}
-async function axe(){await page.addScriptTag({path:axePath});return page.evaluate(async()=>{const r=await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}});return r.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>n.target)}));});}
+async function axe(){await page.addScriptTag({path:axePath});return page.evaluate(async()=>{const r=await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}});return r.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>n.target)}));});}
 async function noOverflow(){assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);}
 try{
- await check('three interface languages preserve playback and content and translate all controls',async()=>{
+ await check('four interface languages preserve playback and content and translate all controls',async()=>{
   await goto('/player/');await page.waitForFunction(()=>document.querySelector('#video').readyState>=1);
   await page.locator('#transcript-tab').click();await page.locator('#transcript-search').fill('學習');
   await page.waitForTimeout(150);
   await page.evaluate(()=>{const video=document.querySelector('#video');video.currentTime=2;});
-  for(const [language,chapterLabel,playLabel] of [['zh-TW','章節','播放'],['en','Chapters','Play'],['ja','チャプター','再生']]){
+  for(const [language,chapterLabel,playLabel] of [['zh-TW','章節','播放'],['zh-CN','章节','播放'],['en','Chapters','Play'],['ja','チャプター','再生']]){
    await page.locator('#ui-language').selectOption(language);
    assert.equal(await page.locator('html').getAttribute('lang'),language);
    assert.equal(await page.locator('#chapter-tab').innerText(),chapterLabel);
@@ -106,7 +106,7 @@ try{
   assert.equal(await page.locator('#ui-language option').count(),1);
  });
  await check('browser Chinese variants and denied storage resolve without network translations',async()=>{
-  for(const [locale,want] of [['zh-CN','zh-TW'],['zh-HK','zh-TW'],['ja-JP','ja'],['fr-FR','en']]){
+  for(const [locale,want] of [['zh-CN','zh-CN'],['zh-SG','zh-CN'],['zh-Hans','zh-CN'],['zh-Hant','zh-TW'],['zh-HK','zh-TW'],['ja-JP','ja'],['fr-FR','en']]){
    const c=await browser.newContext({locale});const p=await c.newPage();
    try{
     await p.addInitScript(()=>{Object.defineProperty(window,'localStorage',{get(){throw new Error('denied')}});Intl.DisplayNames=undefined;});
@@ -348,10 +348,172 @@ try{
   const ready=page.waitForEvent('download');await page.locator('#download-html').click();assert((await ready).suggestedFilename().endsWith('.html'));
   await page.goto(pathToFileURL(join(out,'reading-preview.html')).href);assert.equal(await page.locator('h2').count(),3);
  });
+ await check('dual subtitles remain readable, keyboard accessible and independent of the transcript',async()=>{
+  await page.setViewportSize({width:1440,height:1000});await goto('/player/');
+  await page.evaluate(()=>localStorage.clear());await goto('/player/');
+  const cc=page.locator('#caption-button'),primary=page.locator('#caption-language'),secondary=page.locator('#secondary-language');
+  const verify=async()=>{
+   await page.waitForTimeout(120);await noOverflow();
+   const a=await page.locator('#caption-text').boundingBox(),b=await page.locator('#secondary-text').boundingBox();
+   const stage=await page.locator('#stage').boundingBox(),controls=await page.locator('#controls').boundingBox();
+   assert(a&&b&&a.y+a.height<=b.y&&a.y>=stage.y&&b.y+b.height<=stage.y+stage.height+1,JSON.stringify({a,b,stage}));
+   assert(b.y+b.height<=controls.y+1||a.y>=controls.y+controls.height-1,JSON.stringify({a,b,controls}));
+   const sizes=await page.locator('.caption-text').evaluateAll(nodes=>nodes.map(n=>parseFloat(getComputedStyle(n).fontSize)));
+   assert(sizes[0]>sizes[1]);
+  };
+  await page.locator('#ui-language').selectOption('en');
+  await cc.focus();await page.keyboard.press('Enter');assert.equal(await secondary.inputValue(),'off');
+  await page.keyboard.press('Tab');assert(await secondary.evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('e');assert.equal(await secondary.inputValue(),'en');
+  await page.keyboard.press('Escape');assert(await cc.evaluate(el=>el===document.activeElement));
+  assert.equal(await page.locator('#caption-text').getAttribute('lang'),'zh-TW');
+  assert.equal(await page.locator('#secondary-text').getAttribute('lang'),'en');
+  await page.locator('#ui-language').selectOption('zh-TW');
+  await verify();assert.deepEqual(await axe(),[]);
+  await page.locator('#play').click();
+  await page.waitForFunction(()=>document.querySelector('#video').currentTime>0.2);
+  await page.locator('#play').click();
+  assert.equal(await page.locator('#secondary-text').innerText(),lesson.subtitles.tracks[1].cues[0].text);
+  await page.mouse.move(0,0);await page.screenshot({path:join(out,'screens/dual.png')});
+  await cc.click();await page.screenshot({path:join(out,'screens/dual-menu.png')});
+  await page.keyboard.press('Escape');await page.reload();await page.locator('#secondary-text').waitFor();
+  await page.evaluate(()=>document.querySelector('#video').currentTime=5);
+  await page.waitForFunction(()=>document.querySelector('#secondary-text').textContent.startsWith('Choose'));
+  for(const [width,lang,label] of [[1024,'en','Secondary subtitles'],[768,'ja','副字幕'],[320,'zh-TW','副字幕']]){
+   await page.setViewportSize({width,height:850});await page.locator('#ui-language').selectOption(lang);
+   await cc.click();assert.equal(await page.locator('label[for=secondary-language]').innerText(),label);
+   assert.equal(await primary.inputValue(),'tw');assert.equal(await secondary.inputValue(),'en');
+   assert.equal(await page.locator('#transcript-language').inputValue(),'tw');
+   const menu=await page.locator('#caption-menu').boundingBox();
+   assert(menu.y>=0&&menu.x>=0&&menu.x+menu.width<=width&&menu.y+menu.height<=850,JSON.stringify(menu));
+   await page.locator('#caption-size').fill('200');await page.keyboard.press('Escape');await verify();
+  }
+  await page.screenshot({path:join(out,'screens/dual-mobile.png')});
+  await cc.click();
+  for(const id of ['secondary-language','caption-size','caption-theme','caption-opacity','caption-position','caption-reset','caption-close']){
+   await page.keyboard.press('Tab');
+   assert(await page.locator('#'+id).evaluate(el=>{
+    const box=el.getBoundingClientRect();
+    return el===document.activeElement&&el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+   }),id);
+  }
+  await page.keyboard.press('Enter');assert(await cc.evaluate(el=>el===document.activeElement));
+  await page.emulateMedia({forcedColors:'active',reducedMotion:'reduce'});await verify();
+  await page.emulateMedia({forcedColors:'none',reducedMotion:'no-preference'});
+  await page.setViewportSize({width:1440,height:1000});await page.locator('#fullscreen').click();await verify();
+  await page.locator('#fullscreen').click();await cc.click();await primary.selectOption('off');
+  assert(await secondary.isDisabled());assert(await page.locator('#caption-overlay').isHidden());
+  await page.keyboard.press('Escape');await page.evaluate(()=>localStorage.clear());
+ });
+ await check('portrait phones keep subtitles between the picture and a single row of playback buttons',async()=>{
+  const phone=await browser.newContext({isMobile:true,hasTouch:true,locale:'zh-TW',viewport:{width:390,height:844}});
+  const p=await phone.newPage();p.on('pageerror',e=>errors.push(e.message));
+  try{
+   const fixture=structuredClone(lesson);
+   fixture.subtitles.tracks.forEach(track=>track.cues[1].end=7);
+   await p.route('**/opencam-player.js',r=>r.fulfill({body:safeData(fixture),contentType:'text/javascript'}));
+   await p.goto(base+'/player/');await p.waitForFunction(()=>document.querySelector('#video').readyState>=1);
+   const config=async(id,value)=>{
+    await p.locator('#caption-button').tap();
+    if(id==='caption-size')await p.locator('#'+id).fill(value);
+    else await p.locator('#'+id).selectOption(value);
+    await p.locator('#caption-close').tap();
+   };
+   const move=async time=>{
+    await p.evaluate(t=>{document.querySelector('#video').currentTime=t},time);
+    await p.waitForFunction(()=>!document.querySelector('#video').seeking);
+   };
+   const checkGeometry=async tracks=>{
+    await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+    const box=await p.evaluate(()=>{
+     const el=id=>document.getElementById(id),rect=id=>el(id).getBoundingClientRect().toJSON();
+     const buttons=['play','mute','volume','speed','caption-button','wide','fullscreen'].map(rect);
+     return {video:rect('video'),main:rect('caption-text'),sub:rect('secondary-text'),controls:rect('controls'),buttons,
+      overflow:document.documentElement.scrollWidth>innerWidth,clipped:el('controls').scrollWidth>el('controls').clientWidth};
+    });
+    const {video,main,sub,controls,buttons}=box;
+    assert(!box.overflow&&!box.clipped&&video.bottom<=controls.top+1);
+    assert(buttons.every(b=>b.width>=24&&b.height>=24&&Math.abs(b.y+b.height/2-buttons[0].y-buttons[0].height/2)<2));
+    if(tracks>0)assert(main.height>0&&main.top>=video.bottom-1&&main.bottom<=controls.top+1);
+    if(tracks===2)assert(sub.height>0&&sub.top>=main.bottom&&sub.bottom<=controls.top+1);
+    return controls.top;
+   };
+   await checkGeometry(1);await config('secondary-language','en');
+   for(const width of [320,360,375,390,430,600]){
+    await p.setViewportSize({width,height:844});
+    await move(1);const initial=await checkGeometry(2);
+    await move(5);assert(Math.abs(await checkGeometry(2)-initial)<=1,'controls moved on a cue change at '+width);
+    if(width===390||width===320){
+     await p.evaluate(()=>{document.activeElement.blur();window.scrollTo(0,0)});
+     await p.screenshot({path:join(out,'screens/portrait-'+width+'.png')});
+    }
+    await move(7.5);assert(await p.locator('#caption-overlay').isHidden());
+    assert(Math.abs(await checkGeometry(0)-initial)<=1,'controls moved during a subtitle gap at '+width);
+   }
+   await move(5);await p.setViewportSize({width:320,height:844});await config('caption-size','200');await checkGeometry(2);
+   await config('caption-size','100');await p.setViewportSize({width:844,height:390});
+   await p.waitForFunction(()=>getComputedStyle(document.querySelector('#controls')).position==='absolute');
+   await p.setViewportSize({width:390,height:844});await checkGeometry(2);
+   await p.locator('#fullscreen').tap();await p.waitForFunction(()=>document.fullscreenElement||document.querySelector('.frame-fullscreen'));
+   await checkGeometry(2);await p.locator('#fullscreen').tap();
+   await config('caption-language','off');await checkGeometry(0);
+  }finally{await phone.close()}
+ });
+ await check('subtitle placement remains selectable on phones, in fullscreen and on desktop',async()=>{
+  await page.setViewportSize({width:390,height:844});await goto('/player/');
+  await page.evaluate(()=>localStorage.clear());await goto('/player/');
+  const cc=page.locator('#caption-button'),position=page.locator('#caption-position');
+  const choose=async value=>{
+   await cc.click();await position.selectOption(value);await page.keyboard.press('Escape');
+   assert.equal(await position.inputValue(),value);
+  };
+  const geometry=async expected=>{
+   await page.waitForFunction(panel=>document.querySelector('#stage').classList.contains('docked')===panel,expected==='below',{timeout:3000});
+   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+   const box=await page.evaluate(()=>{
+    const rect=id=>document.getElementById(id).getBoundingClientRect().toJSON();
+    return {video:rect('video'),a:rect('caption-text'),b:rect('secondary-text'),controls:rect('controls')};
+   });
+   const {video,a,b,controls}=box;
+   assert(a.height&&b.height&&b.top>=a.bottom&&a.top>=video.top-1,JSON.stringify(box));
+   assert(b.bottom<=controls.top+1||a.top>=controls.bottom-1,JSON.stringify(box));
+   if(expected==='below')assert(a.top>=video.bottom-1);
+   else{
+    assert(b.bottom<=video.bottom+1);
+    const center=(a.top+b.bottom)/2-video.top;
+    if(expected==='top')assert(center<video.height/2);
+    if(expected==='middle')assert(Math.abs(center-video.height/2)<2);
+    if(expected==='bottom')assert(center>video.height/2);
+   }
+  };
+  await cc.click();await page.locator('#secondary-language').selectOption('en');await page.keyboard.press('Escape');
+  assert.equal(await position.inputValue(),'auto');await geometry('below');
+  for(const choice of ['top','middle','bottom']){await choose(choice);await geometry(choice)}
+  await page.reload();await page.locator('#secondary-text').waitFor();await geometry('bottom');
+  assert.equal(await position.inputValue(),'bottom');
+  await page.locator('#ui-language').selectOption('zh-CN');
+  assert.equal(await page.locator('label[for=caption-position]').innerText(),'字幕位置');
+  assert.equal(await position.locator('option[value=below]').innerText(),'视频下方（独立字幕区）');
+  await choose('below');await geometry('below');
+  await page.setViewportSize({width:844,height:390});await geometry('below');
+  await page.setViewportSize({width:1440,height:1000});await geometry('below');
+  await page.locator('#fullscreen').click();await geometry('below');
+  await choose('bottom');await geometry('bottom');
+  await page.locator('#fullscreen').click();
+  await page.setViewportSize({width:320,height:800});
+  await page.evaluate(()=>document.querySelector('#video').currentTime=5);
+  await page.waitForFunction(()=>document.querySelector('#secondary-text').textContent.startsWith('Choose'));
+  await cc.click();await page.locator('#caption-size').fill('200');await page.keyboard.press('Escape');
+  await geometry('below');assert.equal(await position.inputValue(),'bottom');
+  await cc.click();await page.locator('#caption-size').fill('100');await page.keyboard.press('Escape');await geometry('bottom');
+  await cc.click();await page.locator('#caption-reset').click();await page.keyboard.press('Escape');await geometry('below');
+  assert.equal(await position.inputValue(),'auto');
+  await page.evaluate(()=>localStorage.clear());
+ });
  await check('localized download buttons reflow with keyboard and touch-size targets',async()=>{
   for(const language of ['zh-TW','en-US']){
    await goto('/OpenCam/'+language+'/');
-   const buttons=page.locator('.hero-actions a');assert.equal(await buttons.count(),3);
+   const buttons=page.locator('.hero-actions a');assert.equal(await buttons.count(),4);
    for(const width of [1440,1024,768,390,320]){
     await page.setViewportSize({width,height:1000});await noOverflow();
     const boxes=await buttons.evaluateAll(els=>els.map(el=>el.getBoundingClientRect().toJSON()));
@@ -359,8 +521,12 @@ try{
     assert(Math.abs(boxes[0].width-boxes[1].width)<1);assert(Math.abs(boxes[0].width-boxes[2].width)<1);
     if(width>650){assert(Math.abs(boxes[0].y-boxes[1].y)<1);assert(boxes[2].y>=boxes[0].bottom);assert.equal(boxes[2].x,boxes[0].x)}
     else{assert(boxes[1].y>=boxes[0].bottom&&boxes[2].y>=boxes[1].bottom);assert.equal(boxes[1].x,boxes[0].x)}
+    assert(Math.abs(boxes[0].width-boxes[3].width)<1);
+    if(width>650){assert.equal(boxes[3].y,boxes[2].y);assert.equal(boxes[3].x,boxes[1].x)}
+    else{assert(boxes[3].y>=boxes[2].bottom);assert.equal(boxes[3].x,boxes[0].x)}
     await buttons.first().focus();await page.keyboard.press('Tab');assert(await buttons.nth(1).evaluate(el=>el===document.activeElement));
     await page.keyboard.press('Tab');assert(await buttons.nth(2).evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Tab');assert(await buttons.nth(3).evaluate(el=>el===document.activeElement));
     if(width===1440||width===768||width===390){await page.evaluate(()=>{document.activeElement.blur();window.scrollTo(0,0)});await page.screenshot({path:join(out,'screens/downloads-'+language+'-'+width+'.png'),fullPage:false});}
    }
    await page.evaluate(()=>document.documentElement.style.fontSize='200%');await noOverflow();

@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media.Imaging;
+using ScreenRecorder.Core.Localization;
 using ScreenRecorder.UI.ViewModels;
 using ScreenRecorder.UI.Views;
 
@@ -19,29 +20,9 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            if (desktop.Args != null)
-            {
-                for (int i = 0; i < desktop.Args.Length - 1; i++)
-                {
-                    if (desktop.Args[i].Equals("--lang", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var langCode = desktop.Args[i + 1];
-                        if (langCode.Equals("en", StringComparison.OrdinalIgnoreCase))
-                        {
-                            ScreenRecorder.UI.Localization.LanguageManager.Instance.CurrentLanguage = ScreenRecorder.Core.Localization.AppLanguage.EnUs;
-                        }
-                        else if (langCode.Equals("zh", StringComparison.OrdinalIgnoreCase))
-                        {
-                            ScreenRecorder.UI.Localization.LanguageManager.Instance.CurrentLanguage = ScreenRecorder.Core.Localization.AppLanguage.ZhTw;
-                        }
-                        else if (langCode.Equals("ja", StringComparison.OrdinalIgnoreCase) || langCode.Equals("ja-JP", StringComparison.OrdinalIgnoreCase))
-                        {
-                            ScreenRecorder.UI.Localization.LanguageManager.Instance.CurrentLanguage = ScreenRecorder.Core.Localization.AppLanguage.JaJp;
-                        }
-                        break;
-                    }
-                }
-            }
+            var overrideLang = LanguageArgument(desktop.Args);
+            if (overrideLang.HasValue)
+                Localization.LanguageManager.Instance.CurrentLanguage = overrideLang.Value;
 
             var screenshotIndex = ScreenshotArgumentIndex(desktop.Args);
             var screenshotMode = screenshotIndex >= 0;
@@ -70,20 +51,10 @@ public partial class App : Application
             if (screenshotMode)
             {
                 var outputPath = desktop.Args![screenshotIndex + 1];
-                ScreenRecorder.Core.Localization.AppLanguage? overrideLang = null;
                 string stateMode = "idle";
                 for (int i = 0; i < desktop.Args.Length - 1; i++)
                 {
-                    if (desktop.Args[i].Equals("--lang", StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (desktop.Args[i + 1].Equals("en", StringComparison.OrdinalIgnoreCase))
-                            overrideLang = ScreenRecorder.Core.Localization.AppLanguage.EnUs;
-                        else if (desktop.Args[i + 1].Equals("zh", StringComparison.OrdinalIgnoreCase))
-                            overrideLang = ScreenRecorder.Core.Localization.AppLanguage.ZhTw;
-                        else if (desktop.Args[i + 1].Equals("ja", StringComparison.OrdinalIgnoreCase) || desktop.Args[i + 1].Equals("ja-JP", StringComparison.OrdinalIgnoreCase))
-                            overrideLang = ScreenRecorder.Core.Localization.AppLanguage.JaJp;
-                    }
-                    else if (desktop.Args[i].Equals("--state", StringComparison.OrdinalIgnoreCase))
+                    if (desktop.Args[i].Equals("--state", StringComparison.OrdinalIgnoreCase))
                     {
                         stateMode = desktop.Args[i + 1].ToLowerInvariant();
                     }
@@ -188,6 +159,21 @@ public partial class App : Application
     }
 
     private MainWindow? _mainWindow;
+
+    internal static AppLanguage? LanguageArgument(string[]? args)
+    {
+        if (args is null) return null;
+        var index = Array.FindIndex(args, arg => string.Equals(arg, "--lang", StringComparison.OrdinalIgnoreCase));
+        if (index < 0 || index + 1 >= args.Length) return null;
+        return args[index + 1].Replace('_', '-').ToLowerInvariant() switch
+        {
+            "zh" or "zh-tw" or "zh-hant" => AppLanguage.ZhTw,
+            "zh-cn" or "zh-hans" or "zh-sg" => AppLanguage.ZhCn,
+            "en" or "en-us" => AppLanguage.EnUs,
+            "ja" or "ja-jp" => AppLanguage.JaJp,
+            _ => null
+        };
+    }
 
     internal static int ScreenshotArgumentIndex(string[]? args)
     {

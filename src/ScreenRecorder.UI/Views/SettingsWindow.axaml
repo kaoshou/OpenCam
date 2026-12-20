@@ -8,12 +8,12 @@
         Title="{Binding Strings[SettingsTitle]}"
         Icon="/Assets/app_icon.png"
         Width="650" Height="820"
-        MinWidth="600" MinHeight="750"
+        MinWidth="560" MinHeight="430"
         Background="#F8FAFC"
         WindowStartupLocation="CenterOwner"
-        CanResize="False">
+        CanResize="True">
 
-    <Grid RowDefinitions="Auto,*,Auto" Margin="20,16">
+    <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="20,16" IsEnabled="{Binding !IsSaving}">
 
         <!-- 頂部高雅分頁導覽切換列 (Segmented Navigation Bar) -->
         <Border Grid.Row="0" Background="#EDF2F7" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="9" 
@@ -63,66 +63,58 @@
             </StackPanel>
         </Border>
 
+        <Button Grid.Row="0" x:Name="JumpToSection" IsVisible="{Binding IsPreferencesTab}"
+                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,14"
+                Padding="12,7" CornerRadius="7" Background="White" Foreground="#1E40AF"
+                BorderBrush="#CBD5E1" BorderThickness="1" AutomationProperties.Name="{Binding Strings[SettingsJump]}">
+            <StackPanel Orientation="Horizontal" Spacing="9">
+                <TextBlock Text="{Binding Strings[SettingsJump]}" FontSize="13" VerticalAlignment="Center"/>
+                <Path Data="M1 1 L6 6 L11 1" Stroke="#1E40AF" StrokeThickness="1.6" VerticalAlignment="Center"/>
+            </StackPanel>
+            <Button.Flyout>
+                <MenuFlyout>
+                    <MenuItem Header="{Binding Strings[SettingsTabHotkeys]}" Tag="HotkeysSection" Click="JumpToSettingsSection" />
+                    <MenuItem Header="{Binding Strings[SettingsTabGeneral]}" Tag="GeneralSection" Click="JumpToSettingsSection" />
+                    <MenuItem Header="{Binding Strings[WebLanguagesTitle]}" Tag="WebSection" Click="JumpToSettingsSection" />
+                    <MenuItem Header="{Binding Strings[SettingsTabQuality]}" Tag="QualitySection" Click="JumpToSettingsSection" />
+                    <MenuItem Header="{Binding Strings[AnnotationsTitle]}" Tag="AnnotationsSection" Click="JumpToSettingsSection" />
+                    <MenuItem Header="{Binding Strings[SettingsTabStorage]}" Tag="StorageSection" Click="JumpToSettingsSection" />
+                </MenuFlyout>
+            </Button.Flyout>
+        </Button>
+
         <!-- 內容容器 Grid (分頁 0：偏好設定，分頁 1：關於本程式) -->
         <Grid Grid.Row="1">
             <!-- ===================== 分頁 0：偏好設定內容 ===================== -->
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Margin="0,0,0,14"
+            <ScrollViewer x:Name="PreferencesScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Margin="0,0,0,14"
                           IsVisible="{Binding IsPreferencesTab}">
                 <StackPanel Spacing="14">
 
-                    <!-- 錯誤與成功訊息提示橫幅 -->
-                    <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="8" Padding="12,8"
-                            IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Path Width="14" Height="14" Stretch="Uniform" Fill="#DC2626" VerticalAlignment="Center"
-                                  Data="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
-                            <TextBlock Text="{Binding ErrorMessage}" Foreground="#B91C1C" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Border>
-
-                    <Border Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="8" Padding="12,8"
-                            IsVisible="{Binding SuccessMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Path Width="14" Height="14" Stretch="Uniform" Fill="#059669" VerticalAlignment="Center"
-                                  Data="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-                            <TextBlock Text="{Binding SuccessMessage}" Foreground="#047857" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Border>
-
                     <!-- 分組 1：全域快捷鍵自訂 -->
-                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16,13" BoxShadow="0 2 8 #0F172A05">
+                    <Border x:Name="HotkeysSection" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16,13" BoxShadow="0 2 8 #0F172A05">
                         <StackPanel Spacing="10">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Path Width="14" Height="14" Stretch="Uniform" Fill="#2563EB" VerticalAlignment="Center"
                                       Data="M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 4H5v-2h2v2zm0-3H5v-2h2v2zm0-3H5V6h2v2zm9 7h-6v-2h6v2zm1-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 7h-2v-2h2v2zm0-3h-2v-2h2v2zm0-3h-2V8h2v2z" />
-                                <TextBlock Text="{Binding Strings[SettingsTabHotkeys]}" FontWeight="Bold" FontSize="13" Foreground="#1E293B" VerticalAlignment="Center" />
+                                <TextBlock TextWrapping="Wrap" Text="{Binding Strings[SettingsTabHotkeys]}" FontWeight="Bold" FontSize="13" Foreground="#1E293B" VerticalAlignment="Center" />
                             </StackPanel>
 
-                            <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2">
-                                <TextBlock Text="{Binding Strings[BookmarkHotkey]}" VerticalAlignment="Center" FontSize="12"/>
-                                <ComboBox Grid.Column="1" Width="120" Margin="6,0" ItemsSource="{Binding AvailableModifiers}" SelectedItem="{Binding SelectedBookmarkModifier}">
-                                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayName}" FontSize="11.5"/></DataTemplate></ComboBox.ItemTemplate>
-                                </ComboBox>
-                                <ComboBox Grid.Column="2" Width="100" ItemsSource="{Binding AvailableKeys}" SelectedItem="{Binding SelectedBookmarkKey}">
-                                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding KeyName}" FontSize="11.5"/></DataTemplate></ComboBox.ItemTemplate>
-                                </ComboBox>
-                            </Grid>
                             <!-- 開始 / 停止快捷鍵 -->
                             <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2">
-                                <TextBlock Grid.Column="0" Text="{Binding Strings[HotkeyStartStopLabel]}" VerticalAlignment="Center" FontSize="12" Foreground="#334155" />
-                                <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableModifiers}" SelectedItem="{Binding SelectedStartStopModifier}"
-                                          Width="120" Margin="6,0" FontSize="11.5">
+                                <TextBlock TextWrapping="Wrap" Grid.Column="0" Text="{Binding Strings[HotkeyStartStopLabel]}" VerticalAlignment="Center" FontSize="12" Foreground="#334155" />
+                                <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableModifiers}" SelectedItem="{Binding SelectedStartStopModifier}" AutomationProperties.Name="{Binding Strings[HotkeyStartStopLabel]}" AutomationProperties.HelpText="{Binding Strings[HotkeyModifierLabel]}" ToolTip.Tip="{Binding Strings[HotkeyModifierLabel]}"
+                                          Width="120" Margin="6,0" FontSize="12">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding DisplayName}" FontSize="11.5" />
+                                            <TextBlock Text="{Binding DisplayName}" FontSize="12" />
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
-                                <ComboBox Grid.Column="2" ItemsSource="{Binding AvailableKeys}" SelectedItem="{Binding SelectedStartStopKey}"
-                                          Width="100" FontSize="11.5">
+                                <ComboBox Grid.Column="2" ItemsSource="{Binding AvailableKeys}" Tag="startStop" SelectedItem="{Binding SelectedStartStopKey}" AutomationProperties.Name="{Binding Strings[HotkeyStartStopLabel]}" AutomationProperties.HelpText="{Binding Strings[HotkeyKeyLabel]}" ToolTip.Tip="{Binding Strings[HotkeyKeyLabel]}"
+                                          Width="100" FontSize="12">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding KeyName}" FontSize="11.5" />
+                                            <TextBlock Text="{Binding KeyName}" FontSize="12" />
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
@@ -130,37 +122,46 @@
 
                             <!-- 暫停 / 繼續快捷鍵 -->
                             <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2">
-                                <TextBlock Grid.Column="0" Text="{Binding Strings[HotkeyPauseResumeLabel]}" VerticalAlignment="Center" FontSize="12" Foreground="#334155" />
-                                <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableModifiers}" SelectedItem="{Binding SelectedPauseResumeModifier}"
-                                          Width="120" Margin="6,0" FontSize="11.5">
+                                <TextBlock TextWrapping="Wrap" Grid.Column="0" Text="{Binding Strings[HotkeyPauseResumeLabel]}" VerticalAlignment="Center" FontSize="12" Foreground="#334155" />
+                                <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableModifiers}" SelectedItem="{Binding SelectedPauseResumeModifier}" AutomationProperties.Name="{Binding Strings[HotkeyPauseResumeLabel]}" AutomationProperties.HelpText="{Binding Strings[HotkeyModifierLabel]}" ToolTip.Tip="{Binding Strings[HotkeyModifierLabel]}"
+                                          Width="120" Margin="6,0" FontSize="12">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding DisplayName}" FontSize="11.5" />
+                                            <TextBlock Text="{Binding DisplayName}" FontSize="12" />
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
-                                <ComboBox Grid.Column="2" ItemsSource="{Binding AvailableKeys}" SelectedItem="{Binding SelectedPauseResumeKey}"
-                                          Width="100" FontSize="11.5">
+                                <ComboBox Grid.Column="2" ItemsSource="{Binding AvailableKeys}" Tag="pauseResume" SelectedItem="{Binding SelectedPauseResumeKey}" AutomationProperties.Name="{Binding Strings[HotkeyPauseResumeLabel]}" AutomationProperties.HelpText="{Binding Strings[HotkeyKeyLabel]}" ToolTip.Tip="{Binding Strings[HotkeyKeyLabel]}"
+                                          Width="100" FontSize="12">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding KeyName}" FontSize="11.5" />
+                                            <TextBlock Text="{Binding KeyName}" FontSize="12" />
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
                             </Grid>
                             <Separator Margin="0,4" />
-                            <Expander x:Name="AnnotationShortcutsExpander" Header="{Binding Strings[AnnotationsShortcutsHeader]}" IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2">
+                                <TextBlock TextWrapping="Wrap" Text="{Binding Strings[BookmarkHotkey]}" VerticalAlignment="Center" FontSize="12"/>
+                                <ComboBox Grid.Column="1" Width="120" Margin="6,0" ItemsSource="{Binding AvailableModifiers}" SelectedItem="{Binding SelectedBookmarkModifier}" AutomationProperties.Name="{Binding Strings[BookmarkHotkey]}" AutomationProperties.HelpText="{Binding Strings[HotkeyModifierLabel]}" ToolTip.Tip="{Binding Strings[HotkeyModifierLabel]}">
+                                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayName}" FontSize="12"/></DataTemplate></ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <ComboBox Grid.Column="2" Width="100" ItemsSource="{Binding AvailableKeys}" Tag="bookmark" SelectedItem="{Binding SelectedBookmarkKey}" AutomationProperties.Name="{Binding Strings[BookmarkHotkey]}" AutomationProperties.HelpText="{Binding Strings[HotkeyKeyLabel]}" ToolTip.Tip="{Binding Strings[HotkeyKeyLabel]}">
+                                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding KeyName}" FontSize="12"/></DataTemplate></ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </Grid>
+                            <Expander x:Name="AnnotationShortcutsExpander" Header="{Binding Strings[AnnotationsShortcutsHeader]}" IsEnabled="{Binding ScreenAnnotationsEnabled}" IsExpanded="{Binding AnnotationShortcutsExpanded, Mode=TwoWay}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                               <StackPanel Spacing="8" Margin="4,6,0,0">
-                                <TextBlock Text="{Binding Strings[AnnotationsShortcutsHelp]}" TextWrapping="Wrap" FontSize="11.5" Foreground="#64748B" />
+                                <TextBlock Text="{Binding Strings[AnnotationsShortcutsHelp]}" TextWrapping="Wrap" FontSize="12" Foreground="#64748B" />
                             <ItemsControl ItemsSource="{Binding AnnotationShortcutRows}">
                                 <ItemsControl.ItemTemplate><DataTemplate>
                                     <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,3">
                                         <TextBlock Text="{Binding Label}" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap" Margin="0,0,8,0" />
-                                        <ComboBox Grid.Column="1" Width="120" Margin="6,0" ItemsSource="{Binding Modifiers}" SelectedItem="{Binding SelectedModifier}">
-                                            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayName}" FontSize="11.5" /></DataTemplate></ComboBox.ItemTemplate>
+                                        <ComboBox Grid.Column="1" Width="120" Margin="6,0" ItemsSource="{Binding Modifiers}" SelectedItem="{Binding SelectedModifier}" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding $parent[Window].DataContext.Strings[HotkeyModifierLabel]}">
+                                            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayName}" FontSize="12" /></DataTemplate></ComboBox.ItemTemplate>
                                         </ComboBox>
-                                        <ComboBox Grid.Column="2" Width="100" ItemsSource="{Binding Keys}" SelectedItem="{Binding SelectedKey}">
-                                            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding KeyName}" FontSize="11.5" /></DataTemplate></ComboBox.ItemTemplate>
+                                        <ComboBox Grid.Column="2" Width="100" ItemsSource="{Binding Keys}" Tag="{Binding Id}" SelectedItem="{Binding SelectedKey}" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding $parent[Window].DataContext.Strings[HotkeyKeyLabel]}">
+                                            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding KeyName}" FontSize="12" /></DataTemplate></ComboBox.ItemTemplate>
                                         </ComboBox>
                                     </Grid>
                                 </DataTemplate></ItemsControl.ItemTemplate>
@@ -171,21 +172,21 @@
                     </Border>
 
                     <!-- 分組 2：顯示語言 -->
-                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16,13" BoxShadow="0 2 8 #0F172A05">
+                    <Border x:Name="GeneralSection" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16,13" BoxShadow="0 2 8 #0F172A05">
                         <StackPanel Spacing="10">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Path Width="14" Height="14" Stretch="Uniform" Fill="#0284C7" VerticalAlignment="Center"
                                       Data="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-15.93A8.006 8.006 0 0 0 4.07 11H6c.4-2.8 1.83-5.22 4-6.93zm2 0c2.17 1.71 3.6 4.13 4 6.93h1.93A8.006 8.006 0 0 0 13 4.07zM17.93 13H16c-.4 2.8-1.83 5.22-4 6.93 2.17-1.71 3.6-4.13 4-6.93zm-7.93 6.93C7.83 18.22 6.4 15.8 6 13H4.07A8.006 8.006 0 0 0 10 19.93zM6 12a10.02 10.02 0 0 1 .53-3h10.94A10.02 10.02 0 0 1 18 12a10.02 10.02 0 0 1-.53 3H6.53A10.02 10.02 0 0 1 6 12z" />
-                                <TextBlock Text="{Binding Strings[SettingsTabGeneral]}" FontWeight="Bold" FontSize="13" Foreground="#1E293B" VerticalAlignment="Center" />
+                                <TextBlock TextWrapping="Wrap" Text="{Binding Strings[SettingsTabGeneral]}" FontWeight="Bold" FontSize="13" Foreground="#1E293B" VerticalAlignment="Center" />
                             </StackPanel>
 
                             <Grid ColumnDefinitions="*,Auto" Margin="0,2">
-                                <TextBlock Grid.Column="0" Text="{Binding Strings[LanguageLabel]}" VerticalAlignment="Center" FontSize="12" Foreground="#334155" />
-                                <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableLanguages}" SelectedItem="{Binding SelectedLanguage}"
-                                          Width="230" FontSize="11.5">
+                                <TextBlock TextWrapping="Wrap" Grid.Column="0" Text="{Binding Strings[LanguageLabel]}" VerticalAlignment="Center" FontSize="12" Foreground="#334155" />
+                                <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableLanguages}" SelectedItem="{Binding SelectedLanguage}" AutomationProperties.Name="{Binding Strings[LanguageLabel]}"
+                                          Width="230" FontSize="12">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding DisplayName}" FontSize="11.5" />
+                                            <TextBlock Text="{Binding DisplayName}" FontSize="12" />
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
@@ -193,15 +194,16 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16,13">
+                    <Border x:Name="WebSection" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16,13">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="{Binding Strings[WebLanguagesTitle]}" FontWeight="Bold" />
+                            <TextBlock TextWrapping="Wrap" Text="{Binding Strings[WebLanguagesTitle]}" FontWeight="Bold" />
                             <WrapPanel Orientation="Horizontal">
                                 <CheckBox Content="繁體中文" IsChecked="{Binding WebChineseEnabled}" IsEnabled="{Binding CanDisableWebChinese}" Margin="0,0,16,0" />
+                                <CheckBox Content="简体中文" IsChecked="{Binding WebSimplifiedChineseEnabled}" IsEnabled="{Binding CanDisableWebSimplifiedChinese}" Margin="0,0,16,0" />
                                 <CheckBox Content="English" IsChecked="{Binding WebEnglishEnabled}" IsEnabled="{Binding CanDisableWebEnglish}" Margin="0,0,16,0" />
                                 <CheckBox Content="日本語" IsChecked="{Binding WebJapaneseEnabled}" IsEnabled="{Binding CanDisableWebJapanese}" />
                             </WrapPanel>
-                            <TextBlock Text="{Binding Strings[WebLanguagesDefault]}" />
+                            <TextBlock TextWrapping="Wrap" Text="{Binding Strings[WebLanguagesDefault]}" />
                             <ComboBox ItemsSource="{Binding AvailableWebDefaults}" SelectedItem="{Binding SelectedWebDefault}"
                                       HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Strings[WebLanguagesDefault]}">
                                 <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
@@ -211,21 +213,21 @@
                     </Border>
 
                     <!-- 分組 3：錄影畫質與行為 -->
-                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16,13" BoxShadow="0 2 8 #0F172A05">
+                    <Border x:Name="QualitySection" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16,13" BoxShadow="0 2 8 #0F172A05">
                         <StackPanel Spacing="10">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Path Width="14" Height="14" Stretch="Uniform" Fill="#7C3AED" VerticalAlignment="Center"
                                       Data="M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z" />
-                                <TextBlock Text="{Binding Strings[SettingsTabQuality]}" FontWeight="Bold" FontSize="13" Foreground="#1E293B" VerticalAlignment="Center" />
+                                <TextBlock TextWrapping="Wrap" Text="{Binding Strings[SettingsTabQuality]}" FontWeight="Bold" FontSize="13" Foreground="#1E293B" VerticalAlignment="Center" />
                             </StackPanel>
 
                             <Grid ColumnDefinitions="*,Auto" Margin="0,2">
-                                <TextBlock Grid.Column="0" Text="{Binding Strings[VideoQualityLabel]}" VerticalAlignment="Center" FontSize="12" Foreground="#334155" />
-                                <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableQualities}" SelectedItem="{Binding SelectedQuality}"
-                                          Width="275" FontSize="11.5">
+                                <TextBlock TextWrapping="Wrap" Grid.Column="0" Text="{Binding Strings[VideoQualityLabel]}" VerticalAlignment="Center" FontSize="12" Foreground="#334155" />
+                                <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableQualities}" SelectedItem="{Binding SelectedQuality}" AutomationProperties.Name="{Binding Strings[VideoQualityLabel]}"
+                                          Width="275" FontSize="12">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding DisplayName}" FontSize="11.5" />
+                                            <TextBlock Text="{Binding DisplayName}" FontSize="12" />
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
@@ -233,26 +235,29 @@
 
                             <StackPanel IsVisible="{Binding SupportsCaptureSelection}" Spacing="6">
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="{Binding Strings[CaptureModeLabel]}" FontSize="12" VerticalAlignment="Center" />
-                                    <ComboBox x:Name="CaptureModePicker" Grid.Column="1" Width="275" FontSize="11.5"
+                                    <TextBlock TextWrapping="Wrap" Text="{Binding Strings[CaptureModeLabel]}" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" IsVisible="{Binding !HasCaptureChoices}" VerticalAlignment="Center"
+                                               Text="{Binding SelectedCaptureMode.DisplayName}" TextWrapping="Wrap" FontSize="12"
+                                               FontWeight="SemiBold" Foreground="#334155" />
+                                    <ComboBox x:Name="CaptureModePicker" Grid.Column="1" Width="275" FontSize="12"
                                               AutomationProperties.Name="{Binding Strings[CaptureModeLabel]}"
-                                              IsEnabled="{Binding CanEditCaptureMode}"
+                                              IsEnabled="{Binding CanEditCaptureMode}" IsVisible="{Binding HasCaptureChoices}"
                                               ItemsSource="{Binding AvailableCaptureModes}" SelectedItem="{Binding SelectedCaptureMode}">
                                         <ComboBox.ItemTemplate>
-                                            <DataTemplate><TextBlock Text="{Binding DisplayName}" FontSize="11.5" /></DataTemplate>
+                                            <DataTemplate><TextBlock Text="{Binding DisplayName}" FontSize="12" /></DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
                                 </Grid>
-                                <TextBlock Text="{Binding CaptureModeNotice}" FontSize="11" Foreground="#64748B" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding CaptureModeNotice}" FontSize="12" Foreground="#64748B" TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Spacing="4">
-                                <TextBlock Text="{Binding Strings[LivePointerNotice]}" FontSize="11" Foreground="#64748B" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Strings[LivePointerNotice]}" FontSize="12" Foreground="#64748B" TextWrapping="Wrap" />
                             </StackPanel>
                             <CheckBox IsChecked="{Binding OpenFolderOnFinished}" Margin="0,2">
                                 <TextBlock Text="{Binding Strings[OpenFolderOnFinishedLabel]}" FontSize="12" Foreground="#334155" TextWrapping="Wrap" />
                             </CheckBox>
 
-                            <CheckBox IsChecked="{Binding DeleteWorkingFileAfterRemux}" Margin="0,2">
+                            <CheckBox IsVisible="{Binding !UsesRecordingContent}" IsChecked="{Binding DeleteWorkingFileAfterRemux}" Margin="0,2">
                                 <TextBlock Text="{Binding Strings[DeleteWorkingFileAfterRemuxLabel]}" FontSize="12" Foreground="#334155" TextWrapping="Wrap" />
                             </CheckBox>
 
@@ -261,7 +266,8 @@
                                 <Grid ColumnDefinitions="Auto,*" Margin="0">
                                     <Path Grid.Column="0" Width="12" Height="12" Stretch="Uniform" Fill="#D97706" VerticalAlignment="Center" Margin="0,0,6,0"
                                           Data="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-1 6h2v2h-2V7zm0 4h2v6h-2v-6z" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Strings[DeleteWorkingFileNotice]}" Foreground="#64748B" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Strings[ProjectSourceRetention]}" IsVisible="{Binding UsesRecordingContent}" Foreground="#64748B" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Strings[DeleteWorkingFileNotice]}" IsVisible="{Binding !UsesRecordingContent}" Foreground="#64748B" FontSize="12" TextWrapping="Wrap"/>
                                 </Grid>
                             </Border>
 
@@ -271,62 +277,66 @@
                             <Grid ColumnDefinitions="*,Auto" Margin="0,2">
                                 <TextBlock x:Name="RecordingPreflightLabel" Text="{Binding Strings[RecordingPreflightSetting]}"
                                            FontSize="12" Foreground="#334155" VerticalAlignment="Center" TextWrapping="Wrap" />
-                                <ComboBox x:Name="RecordingPreflightModePicker" Grid.Column="1" Width="275" FontSize="11.5"
-                                          ItemsSource="{Binding AvailablePreflightModes}" SelectedItem="{Binding SelectedPreflightMode}">
+                                <ComboBox x:Name="RecordingPreflightModePicker" Grid.Column="1" Width="275" FontSize="12"
+                                          ItemsSource="{Binding AvailablePreflightModes}" SelectedItem="{Binding SelectedPreflightMode}" AutomationProperties.Name="{Binding Strings[RecordingPreflightSetting]}">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate><TextBlock Text="{Binding DisplayName}" /></DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
                             </Grid>
                             <TextBlock Text="{Binding Strings[RecordingPreflightSettingHelp]}"
-                                       FontSize="11" Foreground="#64748B" TextWrapping="Wrap" />
-                            <CheckBox IsChecked="{Binding MonitorBarEnabled}" Content="{Binding Strings[MonitorBarSetting]}"/>
-                            <TextBlock Text="{Binding Strings[MonitorBarHint]}" Margin="24,0,0,4" FontSize="11" TextWrapping="Wrap"/>
+                                       FontSize="12" Foreground="#64748B" TextWrapping="Wrap" />
+                            <CheckBox IsChecked="{Binding MonitorBarEnabled}">
+                                <TextBlock Text="{Binding Strings[MonitorBarSetting]}" TextWrapping="Wrap" Foreground="#334155" FontSize="12"/>
+                            </CheckBox>
+                            <TextBlock Text="{Binding Strings[MonitorBarHint]}" Margin="24,0,0,4" FontSize="12" Foreground="#475569" TextWrapping="Wrap"/>
                             <CheckBox IsChecked="{Binding MicrophoneSilenceReminderEnabled}" Margin="0,2">
                                 <TextBlock Text="{Binding Strings[MicrophoneSilenceReminderSetting]}" FontSize="12" Foreground="#334155" TextWrapping="Wrap" />
                             </CheckBox>
                             <TextBlock Text="{Binding Strings[MicrophoneSilenceReminderHelp]}" Margin="24,0,0,0"
-                                       FontSize="11" Foreground="#64748B" TextWrapping="Wrap" />
+                                       FontSize="12" Foreground="#64748B" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
 
-                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16,13">
+                    <Border x:Name="AnnotationsSection" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16,13">
                         <StackPanel Spacing="7">
-                            <TextBlock Text="{Binding Strings[AnnotationsTitle]}" FontWeight="SemiBold" FontSize="13" Foreground="#334155"/>
+                            <TextBlock TextWrapping="Wrap" Text="{Binding Strings[AnnotationsTitle]}" FontWeight="SemiBold" FontSize="13" Foreground="#334155"/>
                             <CheckBox x:Name="ScreenAnnotationsEnabledToggle" IsChecked="{Binding ScreenAnnotationsEnabled}"
-                                      Content="{Binding Strings[AnnotationsEnabled]}" FontSize="12"/>
-                            <TextBlock Text="{Binding Strings[AnnotationsHelp]}" TextWrapping="Wrap" FontSize="11" Foreground="#64748B"/>
+                                      FontSize="12">
+                                <TextBlock Text="{Binding Strings[AnnotationsEnabled]}" TextWrapping="Wrap"/>
+                            </CheckBox>
+                            <TextBlock Text="{Binding Strings[AnnotationsHelp]}" TextWrapping="Wrap" FontSize="12" Foreground="#64748B"/>
                         </StackPanel>
                     </Border>
 
                     <!-- 分組 4：儲存與磁碟守護 -->
-                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16,13" BoxShadow="0 2 8 #0F172A05">
+                    <Border x:Name="StorageSection" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16,13" BoxShadow="0 2 8 #0F172A05">
                         <StackPanel Spacing="10">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Path Width="14" Height="14" Stretch="Uniform" Fill="#059669" VerticalAlignment="Center"
                                       Data="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z" />
-                                <TextBlock Text="{Binding Strings[SettingsTabStorage]}" FontWeight="Bold" FontSize="13" Foreground="#1E293B" VerticalAlignment="Center" />
+                                <TextBlock TextWrapping="Wrap" Text="{Binding Strings[SettingsTabStorage]}" FontWeight="Bold" FontSize="13" Foreground="#1E293B" VerticalAlignment="Center" />
                             </StackPanel>
 
                             <Grid ColumnDefinitions="*,Auto" Margin="0,2">
-                                <TextBlock Grid.Column="0" Text="{Binding Strings[DiskWarningThresholdLabel]}" VerticalAlignment="Center" FontSize="12" Foreground="#334155" />
-                                <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableWarningThresholds}" SelectedItem="{Binding SelectedWarningThreshold}"
-                                          Width="185" FontSize="11.5">
+                                <TextBlock TextWrapping="Wrap" Grid.Column="0" Text="{Binding Strings[DiskWarningThresholdLabel]}" VerticalAlignment="Center" FontSize="12" Foreground="#334155" />
+                                <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableWarningThresholds}" SelectedItem="{Binding SelectedWarningThreshold}" AutomationProperties.Name="{Binding Strings[DiskWarningThresholdLabel]}"
+                                          Width="185" FontSize="12">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding DisplayName}" FontSize="11.5" />
+                                            <TextBlock Text="{Binding DisplayName}" FontSize="12" />
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
                             </Grid>
 
                             <Grid ColumnDefinitions="*,Auto" Margin="0,2">
-                                <TextBlock Grid.Column="0" Text="{Binding Strings[DiskCriticalThresholdLabel]}" VerticalAlignment="Center" FontSize="12" Foreground="#334155" />
-                                <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableCriticalThresholds}" SelectedItem="{Binding SelectedCriticalThreshold}"
-                                          Width="185" FontSize="11.5">
+                                <TextBlock TextWrapping="Wrap" Grid.Column="0" Text="{Binding Strings[DiskCriticalThresholdLabel]}" VerticalAlignment="Center" FontSize="12" Foreground="#334155" />
+                                <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableCriticalThresholds}" SelectedItem="{Binding SelectedCriticalThreshold}" AutomationProperties.Name="{Binding Strings[DiskCriticalThresholdLabel]}"
+                                          Width="185" FontSize="12">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding DisplayName}" FontSize="11.5" />
+                                            <TextBlock Text="{Binding DisplayName}" FontSize="12" />
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
@@ -337,7 +347,7 @@
                                 <Grid ColumnDefinitions="Auto,*" Margin="0">
                                     <Path Grid.Column="0" Width="12" Height="12" Stretch="Uniform" Fill="#059669" VerticalAlignment="Center" Margin="0,0,6,0"
                                           Data="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Strings[DiskThresholdNotice]}" Foreground="#64748B" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Strings[DiskThresholdNotice]}" Foreground="#64748B" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 </Grid>
                             </Border>
                         </StackPanel>
@@ -493,8 +503,17 @@
             </ScrollViewer>
         </Grid>
 
+        <StackPanel Grid.Row="2" IsVisible="{Binding IsPreferencesTab}">
+            <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="8"
+                    Padding="12,8" Margin="0,0,0,10"
+                    IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="#991B1B" FontWeight="SemiBold"
+                           FontSize="13" TextWrapping="Wrap" />
+            </Border>
+        </StackPanel>
+
         <!-- 底部動作按鈕卡片 -->
-        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" BoxShadow="0 -2 10 #0F172A04">
+        <Border Grid.Row="3" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" BoxShadow="0 -2 10 #0F172A04">
             <Grid>
                 <!-- 偏好設定分頁專用按鈕列 -->
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" IsVisible="{Binding IsPreferencesTab}">

@@ -130,6 +130,7 @@ public class RecordingPreflightUiTests
     }
     [Avalonia.Headless.XUnit.AvaloniaTheory]
     [InlineData(ScreenRecorder.Core.Localization.AppLanguage.ZhTw)]
+    [InlineData(ScreenRecorder.Core.Localization.AppLanguage.ZhCn)]
     [InlineData(ScreenRecorder.Core.Localization.AppLanguage.EnUs)]
     public async Task AudioStatusShowsStartingBeforeTrialAcknowledgementAndLiveTrialLevels(ScreenRecorder.Core.Localization.AppLanguage language)
     {

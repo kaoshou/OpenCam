@@ -7,7 +7,7 @@ using ScreenRecorder.Media.Capture;
 namespace ScreenRecorder.Platform.Linux;
 
 /// <summary>Linux endpoint normalization around the shared, owned-output OBS engine.</summary>
-public sealed class LinuxRecordingEngine : IScreenRecorderEngine, IBoundRecordingOutput, IRecordingAudioLevelSource
+public sealed class LinuxRecordingEngine : IScreenRecorderEngine, IBoundRecordingOutput, IRecordingAudioLevelSource, ILiveMixEngine
 {
     private readonly IScreenRecorderEngine inner;
     public LinuxRecordingEngine(ObsRuntime runtime, IDisplayService displays, CaptureSelection? pinned)
@@ -24,6 +24,9 @@ public sealed class LinuxRecordingEngine : IScreenRecorderEngine, IBoundRecordin
     }
     public Stream? OutputStream { get => ((IBoundRecordingOutput)inner).OutputStream; set => ((IBoundRecordingOutput)inner).OutputStream = value; }
     public bool UseSyntheticCaptureSource { get => inner.UseSyntheticCaptureSource; set => inner.UseSyntheticCaptureSource = value; }
+    public LiveMixStatus? MixStatus => (inner as ILiveMixEngine)?.MixStatus;
+    public Task<LiveMixStatus?> SetMixAsync(LiveMix mix, CancellationToken ct) =>
+        (inner as ILiveMixEngine)?.SetMixAsync(mix, ct) ?? Task.FromResult<LiveMixStatus?>(null);
     public bool IsRunning => inner.IsRunning;
     public TimeSpan CurrentRecordedTime => inner.CurrentRecordedTime;
     public long CurrentFramesRecorded => inner.CurrentFramesRecorded;

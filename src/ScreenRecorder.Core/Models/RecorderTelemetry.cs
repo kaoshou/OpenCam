@@ -8,6 +8,11 @@ namespace ScreenRecorder.Core.Models;
 /// </summary>
 public class RecorderTelemetry
 {
+    public LiveMixStatus? LiveAudio { get; set; }
+    // Keep the existing wire values shared by the health tracker and localized UI.
+    public const string AudioDeviceLostWarning = "A selected audio device is no longer available.";
+    public const string AudioSamplesMissingWarning = "A selected audio source is not providing fresh samples.";
+
     public string SessionId { get; set; } = string.Empty;
 
     public RecordingState State { get; set; } = RecordingState.Idle;

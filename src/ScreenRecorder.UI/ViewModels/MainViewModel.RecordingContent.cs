@@ -20,8 +20,12 @@ public partial class MainViewModel
     private bool _recordingPreparationActive;
     private RecordingPreparationState? _lastPreparation;
 
-    private async Task<ScreenRecorder.Core.Models.RecordingConfiguration?> CheckBeforeRecordingAsync(
-        ScreenRecorder.Core.Models.RecordingConfiguration configuration, bool resuming)
+    private Task<ScreenRecorder.Core.Models.RecordingConfiguration?> CheckBeforeRecordingAsync(
+        ScreenRecorder.Core.Models.RecordingConfiguration configuration, bool resuming) =>
+        CheckCaptureAsync(configuration, resuming, forceAudio: false);
+
+    private async Task<ScreenRecorder.Core.Models.RecordingConfiguration?> CheckCaptureAsync(
+        ScreenRecorder.Core.Models.RecordingConfiguration configuration, bool resuming, bool forceAudio)
     {
         if (configuration.CaptureSource == ScreenRecorder.Core.Enums.CaptureSourceType.CustomRegion)
         {
@@ -41,10 +45,10 @@ public partial class MainViewModel
         }
         // Skip only the optional UI check. Permission, recorder ownership, output
         // validation and the actual start acknowledgement remain on the normal path.
-        var shouldCheck = _recordingPreflightMode == ScreenRecorder.Core.Enums.RecordingPreflightMode.StartAndResume ||
+        var shouldCheck = forceAudio || _recordingPreflightMode == ScreenRecorder.Core.Enums.RecordingPreflightMode.StartAndResume ||
             (_recordingPreflightMode == ScreenRecorder.Core.Enums.RecordingPreflightMode.StartOnly && !resuming);
         var accepted = !shouldCheck || configuration.AudioSource == ScreenRecorder.Core.Enums.AudioSourceType.None
-            ? configuration : RequestRecordingPreflight is { } check ? await check(configuration, resuming) : null;
+            ? configuration : RequestRecordingPreflight is { } check ? await check(configuration, resuming && !forceAudio) : null;
         if (accepted is not null)
         {
             _lastPreparation = null;
@@ -237,7 +241,7 @@ public partial class MainViewModel
         else if (vm.State.Mode == ProjectMode.Ready && vm.State.ClipCount > 0 && !vm.State.AutoExportOnStop) StatusMessage = Strings["ProjectSavedWithoutExport"];
         else if (IsPreparing) StatusMessage = _openingContent || _content.Operation == RecordingContentOperation.Starting
             ? Strings["RecordingPreparing"] : PreparationBadgeText;
-        else if (IsRecording) StatusMessage = Strings["StatusRecordingActive"];
+        else if (IsRecording) StatusMessage = LiveAudioWarning ?? Strings["StatusRecordingActive"];
         else if (IsPaused) StatusMessage = Strings["StatusPausedMsg"];
         else StatusMessage = Strings["StatusReady"];
         if (vm.State.Export is { State: RecordingExportState.Succeeded, FinalPath: not null } export && _announcedExport != export.ExportId)
@@ -281,12 +285,14 @@ public partial class MainViewModel
             _content?.Workspace.State.Mode == ProjectMode.SavingSegment ? "ProjectModeSavingSegment" :
         _openingContent || _content?.Operation == RecordingContentOperation.Starting || _content is null ? "StartingBadge" : "ProjectSaving"];
 
-    private async Task CaptureContentAsync(bool newContent, long? insertionTicks = null, long? revision = null)
+    private async Task CaptureContentAsync(bool newContent, long? insertionTicks = null, long? revision = null,
+        ScreenRecorder.Core.Models.RecordingConfiguration? replacement = null, ScreenRecorder.Core.Models.AudioDeviceOption? replacementMic = null)
     {
         if (_content is null || _openingContent || IsProjectWorkspaceOpen) return;
         var vm = _content.Workspace;
         if (!(newContent ? _content.CanStartNew : _content.CanResume)) return;
-        var configuration = BuildProjectConfiguration(); // Freeze before any asynchronous work.
+        var resuming = !newContent && insertionTicks is null && vm.State.Mode == ProjectMode.Paused;
+        var configuration = replacement ?? BuildProjectConfiguration(); // Freeze before any asynchronous work.
         var autoExport = AutoExportRecordingOnStop;
         _openingContent = true;
         SyncRecordingContent();
@@ -305,16 +311,36 @@ public partial class MainViewModel
             }
             await _ensureContentRecorder!();
             if (!await vm.StopPreviewAsync() || !await vm.ResolveUnsavedAsync()) return;
-            var checkedConfiguration = await CheckBeforeRecordingAsync(configuration,
-                !newContent && insertionTicks is null && vm.State.Mode == ProjectMode.Paused);
+            var checkedConfiguration = await CheckCaptureAsync(configuration,
+                resuming, forceAudio: replacement != null);
             if (checkedConfiguration is null) return;
             configuration = checkedConfiguration;
-            await ApplyPreflightAudioSelectionAsync(configuration);
+            if (replacement == null) await ApplyPreflightAudioSelectionAsync(configuration);
+            if (!resuming) _holdMic = _holdSystem = SessionMute.Off;
+            var micGain = configuration.MicrophoneVolumePercent;
+            var systemGain = configuration.SystemAudioVolumePercent;
+            ApplySessionMute(configuration);
             _activeDiskWarningThresholdBytes = configuration.DiskWarningThresholdBytes;
             if (insertionTicks is { } ticks)
                 await vm.StartInsertionAsync(configuration, ticks, revision!.Value);
             else if (newContent) await _content.StartNewAsync(configuration, autoExport);
             else await _content.ResumeAsync(configuration);
+            if (vm.State.Mode == ProjectMode.Recording && replacement != null)
+            {
+                _recordingMicId = configuration.MicrophoneDeviceId;
+                var selected = replacementMic?.Id == configuration.MicrophoneDeviceId ? replacementMic : null;
+                if (selected != null)
+                {
+                    if (!AvailableMicrophones.Contains(selected)) AvailableMicrophones.Add(selected);
+                    SelectedMicrophone = selected;
+                }
+                var preferences = BuildProjectConfiguration();
+                preferences.AudioSource = configuration.AudioSource;
+                preferences.MicrophoneVolumePercent = micGain;
+                preferences.SystemAudioVolumePercent = systemGain;
+                await ApplyPreflightAudioSelectionAsync(preferences);
+                ResetAudioDraft();
+            }
             if (vm.State.Mode == ProjectMode.Recording && MinimizeOnRecord)
                 RequestMinimizeWindow?.Invoke(this, EventArgs.Empty);
         }

@@ -62,16 +62,20 @@
             <TextBlock x:Name="StatusHint" Foreground="#64748B" FontSize="12" TextWrapping="Wrap"/>
             <ProgressBar x:Name="StatusActivity" IsIndeterminate="True" Height="4"/>
             <ProgressBar x:Name="TrialProgress" Maximum="5" Height="5" IsVisible="False"/>
-            <TextBlock x:Name="ErrorLabel" Foreground="#B91C1C" TextWrapping="Wrap" IsVisible="False"/>
           </StackPanel>
-        </Border>
-        <Border x:Name="SilenceArea" Background="#FFFBEB" CornerRadius="8" Padding="12,9" IsVisible="{Binding ShowSilenceNotice}">
-          <TextBlock x:Name="SilenceNotice" Foreground="#92400E" FontSize="12" TextWrapping="Wrap"/>
         </Border>
       </StackPanel>
     </ScrollViewer>
     <Border Grid.Row="2" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Background="White" Padding="20,12">
       <StackPanel Spacing="8">
+        <Border x:Name="SilenceArea" Background="#FFFBEB" CornerRadius="8" Padding="12,7" IsVisible="False">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="SilenceNotice" Foreground="#92400E" FontSize="12" TextWrapping="Wrap"
+                       VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+            <Button Grid.Column="1" Margin="10,0,0,0" x:Name="InspectAudio" Click="OnInspectAudio"
+                    Padding="10,5" Foreground="#78350F" BorderBrush="#FCD34D"/>
+          </Grid>
+        </Border>
         <WrapPanel x:Name="AudioActions" Orientation="Horizontal">
           <Button x:Name="TrialButton" Margin="0,0,6,4" IsEnabled="{Binding CanTrial}" Click="OnTrial"/>
           <Button x:Name="ReplayButton" Margin="0,0,6,4" IsEnabled="{Binding CanReplay}" Click="OnReplay"/>

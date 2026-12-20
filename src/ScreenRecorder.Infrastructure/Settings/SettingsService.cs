@@ -8,6 +8,7 @@ namespace ScreenRecorder.Infrastructure.Settings;
 public class SettingsService : ISettingsService
 {
     private readonly string _settingsFilePath;
+    private readonly SemaphoreSlim _writes = new(1, 1);
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public SettingsService(string? customPath = null)
@@ -66,6 +67,7 @@ public class SettingsService : ISettingsService
             }
             return settings ?? new UserSettings();
         }
+        catch (OperationCanceledException) { throw; }
         catch
         {
             return new UserSettings();
@@ -74,30 +76,26 @@ public class SettingsService : ISettingsService
 
     public async Task SaveSettingsAsync(UserSettings settings, CancellationToken cancellationToken = default)
     {
+        // The main window and the preferences dialog share a store. Never write into
+        // another save's staging file, and let the caller decide how to report failure.
+        var json = JsonSerializer.Serialize(settings, JsonOptions);
+        var tempPath = $"{_settingsFilePath}.{Guid.NewGuid():N}.tmp";
+        await _writes.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var dir = Path.GetDirectoryName(_settingsFilePath);
-            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            var tempPath = _settingsFilePath + ".tmp";
-            var json = JsonSerializer.Serialize(settings, JsonOptions);
-            await File.WriteAllTextAsync(tempPath, json, cancellationToken);
-
-            if (File.Exists(_settingsFilePath))
-            {
-                File.Replace(tempPath, _settingsFilePath, null);
-            }
-            else
-            {
-                File.Move(tempPath, _settingsFilePath);
-            }
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            await File.WriteAllTextAsync(tempPath, json, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (File.Exists(_settingsFilePath)) File.Replace(tempPath, _settingsFilePath, null);
+            else File.Move(tempPath, _settingsFilePath);
         }
         catch
         {
-            // 靜態容錯防護，避免因無權限或防毒阻擋造成 UI 崩潰
+            try { File.Delete(tempPath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            throw;
         }
+        finally { _writes.Release(); }
     }
 }

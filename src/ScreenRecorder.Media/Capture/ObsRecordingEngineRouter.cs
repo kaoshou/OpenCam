@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using ScreenRecorder.Core.Localization;
 using ScreenRecorder.Core.Enums;
 using ScreenRecorder.Core.Interfaces;
 using ScreenRecorder.Core.Models;
@@ -7,8 +8,12 @@ namespace ScreenRecorder.Media.Capture;
 
 /// <summary>Selects a core once, before capture starts; source loss and startup failure never switch it silently.</summary>
 public sealed class ObsRecordingEngineRouter : IScreenRecorderEngine, IBoundRecordingOutput,
-    IRecordingAudioLevelSource, INativePointerCapture
+    IRecordingAudioLevelSource, INativePointerCapture, ILiveMixEngine
 {
+    public LiveMixStatus? MixStatus => (_inner as ILiveMixEngine)?.MixStatus;
+    public Task<LiveMixStatus?> SetMixAsync(LiveMix mix, CancellationToken ct) =>
+        (_inner as ILiveMixEngine)?.SetMixAsync(mix, ct) ?? Task.FromResult<LiveMixStatus?>(null);
+
     private readonly ObsRuntime? _runtime;
     private readonly Func<IScreenRecorderEngine> _createLegacy;
     private readonly Func<RecordingConfiguration, CaptureRegion, CaptureSelection?, MonitorInfo?> _resolveMonitor;
@@ -84,10 +89,10 @@ public sealed class ObsRecordingEngineRouter : IScreenRecorderEngine, IBoundReco
             }
         }
         if (pinnedObs && (currentRuntime is null || monitor is null || UseSyntheticCaptureSource || config.EditablePointerEnabled))
-            throw new IOException("The pinned recording runtime or source is unavailable; the session cannot switch recording cores.");
+            throw new IOException(new LocalizationService { CurrentLanguage = config.InterfaceLanguage }["RecorderPinnedUnavailable"]);
         var legacy = currentRuntime is null || monitor is null || pinnedLegacy || UseSyntheticCaptureSource || config.EditablePointerEnabled;
         if (_requireNative && legacy)
-            throw new IOException("The recording core or selected source is unavailable. Recording did not start; check the installation, selected display and audio devices.");
+            throw new IOException(new LocalizationService { CurrentLanguage = config.InterfaceLanguage }["RecorderSourceUnavailable"]);
         _legacy = legacy;
         _inner = _legacy ? _createLegacy() : new ObsScreenRecorderEngine(currentRuntime!.HelperPath, currentRuntime.Root,
             (_, _, _) => monitor, _encoder, _pinnedCapture, allowCompatibilityFallback: !_requireNative);

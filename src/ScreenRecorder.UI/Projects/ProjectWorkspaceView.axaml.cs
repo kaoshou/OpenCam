@@ -93,14 +93,23 @@ public partial class ProjectWorkspaceView : Window
         DataContext = vm;
         _main = main;
         var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        timer.Tick += async (_, _) => { if (!IsVisible) return;
+        bool loadingMedia = false;
+        timer.Tick += async (_, _) =>
+        {
+            if (!IsVisible) return;
+            await vm.PollRecordingAsync();
+            if (!IsVisible || loadingMedia || !vm.CanLoadDerivedMedia) return;
             vm.SetVisibleThumbnailClips(ClipPane.IsVisible ? ClipList.GetRealizedContainers()
                 .Select(c => c.DataContext).OfType<ScreenRecorder.Core.Projects.ProjectClip>().Select(c => c.Id) : []);
-            await vm.PollRecordingAsync(); await vm.PollWaveformAsync();
-            if (ClipPane.IsVisible && vm.PreviewFrame is not null)
+            loadingMedia = true;
+            try
             {
-                await vm.PollThumbnailAsync();
-            } };
+                await vm.PollWaveformAsync(vm.IncludeOffscreenMedia);
+                if (IsVisible && ClipPane.IsVisible && vm.CanLoadDerivedMedia && vm.PreviewFrame is not null)
+                    await vm.PollThumbnailAsync(vm.IncludeOffscreenMedia);
+            }
+            finally { loadingMedia = false; }
+        };
         Opened += async (_, _) => { timer.Start(); await vm.RefreshBookmarksAsync(); };
         Closed += (_, _) => timer.Stop();
         var previewTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };

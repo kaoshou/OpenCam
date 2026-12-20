@@ -32,6 +32,7 @@ public sealed class ProjectGifExportDialogTests
     [Avalonia.Headless.XUnit.AvaloniaTheory]
     [InlineData(299.999, false, ScreenRecorder.Core.Localization.AppLanguage.ZhTw, "GIF 不包含音訊。")]
     [InlineData(300, true, ScreenRecorder.Core.Localization.AppLanguage.ZhTw, "GIF 不包含音訊。")]
+    [InlineData(300.001, true, ScreenRecorder.Core.Localization.AppLanguage.ZhCn, "GIF 不包含音频。")]
     [InlineData(300.001, true, ScreenRecorder.Core.Localization.AppLanguage.EnUs, "GIF does not include audio.")]
     [InlineData(600, true, ScreenRecorder.Core.Localization.AppLanguage.EnUs, "GIF does not include audio.")]
     public async Task SettingsRequireLongDurationConfirmationButNeverImposeDurationCap(double seconds, bool warn,

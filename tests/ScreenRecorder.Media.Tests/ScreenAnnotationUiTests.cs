@@ -107,7 +107,7 @@ public class ScreenAnnotationUiTests
             canvas.Dispose();doc.Clear();Assert.Null(canvas.Cursor);
         }finally{window.MouseUp(new(20,20),MouseButton.Left);window.Close();canvas.Dispose();}
     }
-    [AvaloniaTheory] [InlineData(AppLanguage.ZhTw)] [InlineData(AppLanguage.EnUs)] [InlineData(AppLanguage.JaJp)]
+    [AvaloniaTheory] [InlineData(AppLanguage.ZhTw)] [InlineData(AppLanguage.EnUs)] [InlineData(AppLanguage.JaJp)] [InlineData(AppLanguage.ZhCn)]
     public void ToolbarKeepsControlsStableDuringDrawingAndEveryButtonHasLocalizedName(AppLanguage language)
     {
         var old=LanguageManager.Instance.CurrentLanguage;LanguageManager.Instance.CurrentLanguage=language;
@@ -192,7 +192,7 @@ public class ScreenAnnotationUiTests
             Assert.Equal(18,path.Width);Assert.Equal(18,path.Height);Assert.True(button.Margin.Left>=3);
         }
     }
-    [AvaloniaTheory] [InlineData(AppLanguage.ZhTw)] [InlineData(AppLanguage.EnUs)] [InlineData(AppLanguage.JaJp)]
+    [AvaloniaTheory] [InlineData(AppLanguage.ZhTw)] [InlineData(AppLanguage.EnUs)] [InlineData(AppLanguage.JaJp)] [InlineData(AppLanguage.ZhCn)]
     public void ToolbarButtonsExposeLocalizedHoverTextAndCollapseHintChangesWithState(AppLanguage language)
     {
         var old=LanguageManager.Instance.CurrentLanguage;LanguageManager.Instance.CurrentLanguage=language;

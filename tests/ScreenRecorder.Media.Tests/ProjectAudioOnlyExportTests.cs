@@ -147,7 +147,10 @@ public partial class ProjectConcatExportTests
             Assert.Single(Directory.GetFiles(destination));
             Assert.Contains("Project export phase", diagnostics.ToString());
             Assert.Contains("Project export timing", diagnostics.ToString());
-            foreach (var step in new[] { "CopyVideo", "RenderAudio", "Mux" })
+            var steps = count == 2 && effect != "mute"
+                ? new[] { "CopyVideo", "StreamAudioAndMux" }
+                : new[] { "CopyVideo", "RenderAudio", "Mux" };
+            foreach (var step in steps)
                 Assert.Contains(diagnostics.Entries, entry => entry.Properties.TryGetValue("Step", out var value) &&
                     value is Serilog.Events.ScalarValue scalar && Equals(step, scalar.Value));
             var completed = Assert.Single(diagnostics.Entries.Where(entry => entry.Properties.ContainsKey("Completed")));

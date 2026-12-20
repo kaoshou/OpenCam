@@ -11,13 +11,17 @@ import { downloadVersion, productVersion } from '../src/content.mjs';
 const repositoryRoot = resolve(import.meta.dirname, '../..');
 
 test('guide screenshot links resolve to the same published assets as home', () => {
-  for (const kind of ['main', 'settings', 'editor', 'subtitles']) {
+  for (const kind of ['main', 'settings', 'editor', 'subtitles', 'audio', 'live_audio']) {
     for (const language of ['zhtw', 'enus']) {
       assert.equal(rewriteGuideHref(`images/preview_${kind}_${language}.png`, 'zh-TW'),
         `/OpenCam/assets/preview_${kind}_${language}.png`);
     }
   }
   assert.throws(() => rewriteGuideHref('images/../../private.png', 'zh-TW'), /Unresolved/);
+  for (const [locale, width, height] of [['zhtw', 439, 335], ['enus', 486, 331]]) {
+    const shot = renderGuide(`![Audio](images/preview_live_audio_${locale}.png)`, 'en-US').html;
+    assert.ok(shot.includes(`width="${width}" height="${height}"`));
+  }
   const { html } = renderGuide('![Editor](images/preview_editor_enus.png)', 'en-US');
   assert.match(html, /src="\/OpenCam\/assets\/preview_editor_enus.png"/);
   const subtitles = renderGuide('[![Subtitles](images/preview_subtitles_zhtw.png)](images/preview_subtitles_zhtw.png)', 'zh-TW').html;

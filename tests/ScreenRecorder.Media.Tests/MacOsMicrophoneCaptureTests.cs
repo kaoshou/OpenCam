@@ -35,6 +35,26 @@ public class MacOsMicrophoneCaptureTests : IDisposable
     }
 
     [MacOsOnlyFact]
+    public async Task ExplicitInputUsesTheSameUidInDiscoveryAndPreflight()
+    {
+        var list = Path.Combine(_fixtureDirectory, "input-list");
+        await File.WriteAllTextAsync(list, """
+            #!/bin/sh
+            test "$1" = "--list-inputs" || exit 1
+            echo '[{"id":"USB mic:42","name":"Microphone"},{"id":"USB mic:43","name":"Microphone"}]'
+            """);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(list, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var devices = MacOsAudioDeviceService.ReadInputs(list);
+        Assert.Equal(3, devices.Count);
+        Assert.Equal("0", devices.Single(d => d.IsDefault).Id);
+        await using var capture = new MacOsMicrophoneCapture(_helperPath);
+        Assert.NotNull(await capture.StartCaptureAsync(devices[2].Id));
+        Assert.Equal("--stdout\n--input-uid\nUSB mic:43\n", await File.ReadAllTextAsync(_helperPath + ".args"));
+        await capture.StopCaptureAsync();
+    }
+
+    [MacOsOnlyFact]
     public async Task StartAndStop_ManagesNativeHelperAndAnonymousPcm()
     {
         await using var capture = new MacOsMicrophoneCapture(

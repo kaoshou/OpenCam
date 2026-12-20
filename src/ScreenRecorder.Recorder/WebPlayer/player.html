@@ -19,10 +19,10 @@ label{display:flex;align-items:center;gap:8px;flex-shrink:0;color:#64748b;font-s
 .chapters{display:flex;flex-direction:column;min-height:0}.chapters h2{display:flex;align-items:center;gap:9px;flex-shrink:0;font-size:15px;font-weight:650;margin:0;padding:19px 20px;border-bottom:1px solid #e2e8f0}.chapters h2 svg{width:18px;height:18px;color:#2563eb}.chapters h2 small{margin-left:auto;font-size:10px;font-weight:500;letter-spacing:.08em;color:#64748b}.list{padding:10px;height:0;min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#bdc8d8 transparent}
 .chapter{width:100%;display:grid;grid-template-columns:32px 1fr;gap:9px;text-align:left;background:none;border:1px solid transparent;border-radius:9px;padding:7px 8px;margin:2px 0;color:#334155;cursor:pointer;font:inherit;transition:background .15s,box-shadow .15s}
 .chapter:hover{background:#f1f5f9}.chapter[aria-current=true]{background:#2563eb;border-color:#2563eb;color:white;box-shadow:0 3px 10px #2563eb20}.number{display:grid;place-items:center;align-self:stretch;min-height:32px;background:#eff3fa;border:1px solid #e2e8f0;border-radius:7px;font-size:12px;font-weight:650;color:#64748b}.chapter[aria-current=true] .number{background:white;border-color:white;color:#2563eb}.copy{min-width:0}.title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600;font-size:14px;overflow-wrap:anywhere;line-height:1.35}.times{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px;color:#64748b;margin-top:3px;font-variant-numeric:tabular-nums}.chapter[aria-current=true] .times{color:#e1ebff}.times span{white-space:nowrap}
-footer{margin-top:24px;padding:18px;border-top:1px solid #e2e8f0;text-align:center;color:#64748b;font-size:11px}a{color:#2563eb;text-decoration:none;font-weight:600}a:hover{text-decoration:underline}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #60a5fa;outline-offset:3px}.error{padding:12px 20px;color:#a12a35;background:#fff3f3;font-size:13px}[hidden]{display:none!important}
-.stage{position:relative;background:#0c1422;outline-offset:-3px}.controls{display:none;position:absolute;bottom:0;left:0;right:0;padding:36px 16px 12px;background:linear-gradient(transparent,#000b);color:white;transition:opacity .18s}.stage.enhanced .controls{display:block}.stage.controls-hidden .controls{opacity:0;pointer-events:none}.stage.controls-hidden{cursor:none}.control-row{display:flex;align-items:center;gap:8px;margin-top:6px}.control-button{display:grid;place-items:center;flex-shrink:0;width:34px;height:34px;padding:6px;border:0;border-radius:7px;color:white;background:transparent;cursor:pointer;font:inherit}.control-button:hover{background:#ffffff24}.control-button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.pause-icon{display:none}.control-button.playing .play-icon{display:none}.control-button.playing .pause-icon{display:block}.control-button[aria-pressed=true]{background:#ffffff24}.volume{width:70px;min-width:0}.seek{display:block;width:100%;margin:0;cursor:pointer}.controls input{accent-color:#60a5fa}.time-display{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#e2e8f0}.control-spacer{flex:1}.controls select{background:#162033;color:white;border-color:#ffffff30;padding:6px;font-size:12px;max-width:68px}.controls button:focus-visible,.controls select:focus-visible,.controls input:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}.stage:fullscreen,.stage.frame-fullscreen{width:100%;height:100%;background:#000}.stage:fullscreen video,.stage.frame-fullscreen video{width:100%;height:100%;max-height:none;aspect-ratio:auto}.stage.frame-fullscreen{position:fixed;inset:0;z-index:1000}.frame-fullscreen-active{overflow:hidden}.stage:fullscreen .controls,.stage.frame-fullscreen .controls{padding-bottom:max(16px,env(safe-area-inset-bottom))}
+footer{margin-top:24px;padding:18px;border-top:1px solid #e2e8f0;text-align:center;color:#64748b;font-size:11px}a{color:#2563eb;text-decoration:none;font-weight:600}a:hover{text-decoration:underline}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #1d4ed8;outline-offset:3px}.error{padding:12px 20px;color:#a12a35;background:#fff3f3;font-size:13px}[hidden]{display:none!important}
+.stage{position:relative;background:#0c1422;outline-offset:-3px}.controls{display:none;position:absolute;z-index:2;bottom:0;left:0;right:0;padding:36px 16px 12px;background:linear-gradient(transparent,#000b 32%,#000c);color:white;transition:opacity .18s}.stage.enhanced .controls{display:block}.stage.controls-hidden .controls{opacity:0;pointer-events:none}.stage.controls-hidden{cursor:none}.control-row{display:flex;align-items:center;gap:8px;margin-top:6px}.control-button{display:grid;place-items:center;flex-shrink:0;width:34px;height:34px;padding:6px;border:0;border-radius:7px;color:white;background:transparent;cursor:pointer;font:inherit}.control-button:hover{background:#ffffff24}.control-button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.pause-icon{display:none}.control-button.playing .play-icon{display:none}.control-button.playing .pause-icon{display:block}.control-button[aria-pressed=true]{background:#ffffff24}.volume{width:70px;min-width:0}.seek{display:block;width:100%;margin:0;cursor:pointer}.controls input{accent-color:#60a5fa}.time-display{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#e2e8f0}.control-spacer{flex:1}.controls select{background:#162033;color:white;border-color:#ffffff30;padding:6px;font-size:12px;max-width:68px}.controls button:focus-visible,.controls select:focus-visible,.controls input:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}.stage:fullscreen,.stage.frame-fullscreen{width:100%;height:100%;background:#000}.stage:fullscreen video,.stage.frame-fullscreen video{width:100%;height:100%;max-height:none;aspect-ratio:auto}.stage.frame-fullscreen{position:fixed;inset:0;z-index:1000}.frame-fullscreen-active{overflow:hidden}.stage:fullscreen .controls,.stage.frame-fullscreen .controls{padding-bottom:max(16px,env(safe-area-inset-bottom))}
 @media(prefers-reduced-motion:reduce){.chapter,.controls{transition:none}}
-.caption-overlay{position:absolute;left:4%;right:4%;bottom:104px;text-align:center;pointer-events:none;font-size:clamp(16px,2vw,34px);line-height:1.4;z-index:1}.caption-overlay[data-position=top]{top:6%;bottom:auto}.caption-overlay[data-position=middle]{top:50%;bottom:auto;transform:translateY(-50%)}.stage.controls-hidden .caption-overlay[data-position=bottom]{bottom:7%}.caption-text{display:inline-block;max-width:100%;padding:4px 10px;border-radius:5px;white-space:pre-line;overflow-wrap:anywhere;text-shadow:0 1px 3px #000,1px 0 2px #000,-1px 0 2px #000}.caption-menu{position:absolute;right:12px;bottom:calc(100% + 6px);width:280px;max-width:calc(100vw - 36px);max-height:min(440px,65vh);overflow:auto;overscroll-behavior:contain;padding:16px;border:1px solid #ffffff30;border-radius:12px;background:#111c2bf5;box-shadow:0 8px 30px #0007;z-index:3}.caption-menu h3{font-size:14px;margin:0 0 12px}.caption-menu label{display:block;color:#e2e8f0;margin:12px 0 4px}.controls .caption-menu select{width:100%;max-width:none;padding:8px}.caption-menu input{width:100%}.caption-menu button{color:white;border:1px solid #ffffff30;border-radius:8px;padding:8px 12px;background:#ffffff12;cursor:pointer;width:100%;margin-top:14px}.caption-menu output{font-variant-numeric:tabular-nums;color:#93c5fd;font-size:12px}
+.caption-overlay{display:flex;flex-direction:column;align-items:center;gap:3px;position:absolute;left:4%;right:4%;bottom:var(--controls-height,104px);text-align:center;pointer-events:none;font-size:clamp(16px,2vw,34px);line-height:1.4;z-index:1}.caption-overlay[data-position=top]{top:6%;bottom:auto}.caption-overlay[data-position=middle]{top:50%;bottom:auto;transform:translateY(-50%)}.stage.controls-hidden .caption-overlay:is([data-position=bottom],[data-position=auto]){bottom:7%}.caption-text{background:var(--caption-surface);color:var(--caption-color);text-shadow:var(--caption-shadow);flex:none;display:inline-block;max-width:100%;padding:4px 10px;border-radius:5px;white-space:pre-line;overflow-wrap:anywhere}.caption-menu{position:absolute;right:12px;bottom:8px;width:300px;max-width:calc(100vw - 36px);max-height:min(540px,80vh,calc(var(--video-height,65vh) - 16px));overflow:auto;overscroll-behavior:contain;padding:16px;border:1px solid #ffffff30;border-radius:12px;background:#111c2bf5;box-shadow:0 8px 30px #0007;z-index:3}.caption-menu h3{font-size:14px;margin:0 0 12px}.caption-menu label{display:block;color:#e2e8f0;margin:12px 0 4px}.controls .caption-menu select{width:100%;max-width:none;padding:8px}.caption-menu input{width:100%}.caption-menu button{color:white;border:1px solid #ffffff30;border-radius:8px;padding:8px 12px;background:#ffffff12;cursor:pointer;width:100%;margin-top:14px}.caption-menu output{font-variant-numeric:tabular-nums;color:#93c5fd;font-size:12px}
 .index-tabs{display:flex;gap:4px;padding:10px;border-bottom:1px solid #e2e8f0;flex-shrink:0}.index-tabs button{flex:1;font:inherit;font-size:13px;font-weight:600;border:0;border-radius:8px;padding:10px 6px;background:transparent;color:#64748b;cursor:pointer}.index-tabs button[aria-selected=true]{color:#1d4ed8;background:#eff6ff}.index-panel{display:flex;flex-direction:column;flex:1;min-height:0}.transcript-tools{padding:12px 14px;display:grid;gap:8px;border-bottom:1px solid #e2e8f0}.transcript-tools select,.transcript-tools input[type=search]{width:100%;min-width:0;font:inherit;font-size:12px;padding:9px 10px;border:1px solid #cbd5e1;border-radius:8px;background:white}.transcript-tools .follow{font-size:11px}.transcript-tools input[type=checkbox]{accent-color:#2563eb}#transcript-status{font-size:11px;color:#64748b;font-variant-numeric:tabular-nums}.transcript-row{display:flex;gap:10px;width:100%;border:0;border-radius:8px;padding:11px 8px;background:transparent;text-align:left;font:inherit;cursor:pointer;color:#334155}.transcript-row:hover{background:#f1f5f9}.transcript-row[aria-current=true]{background:#eff6ff;color:#1d4ed8}.transcript-time{flex-shrink:0;font-size:11px;font-variant-numeric:tabular-nums;color:#64748b;padding-top:2px}.transcript-copy{font-size:13px;overflow-wrap:anywhere;white-space:pre-line;min-width:0}.transcript-copy mark{background:#fef08a;color:#713f12;border-radius:2px}.transcript-more{flex-shrink:0;padding:10px;font:inherit;font-size:12px;color:#2563eb;border:0;border-top:1px solid #e2e8f0;background:#f8fafc;cursor:pointer}
 .layout{align-items:start}.chapters{height:clamp(320px,70vh,720px);overflow:hidden}.index-panel{overflow:hidden}.transcript-tools{flex-shrink:0}.list{overflow-y:auto;flex:1;min-height:0;height:0}
 @media(max-width:960px){.layout{grid-template-columns:1fr}main{padding:24px 16px}header{padding:16px;gap:12px}}
@@ -41,9 +41,68 @@ footer{color:#536174}
 #transcript-panel{display:grid;grid-template-rows:minmax(0,max-content) minmax(var(--transcript-min-height,160px),1fr) auto}
 #transcript-panel .transcript-tools{max-height:none;min-height:0;align-content:start}
 #transcript-list{height:auto;min-height:0}
-@media(max-width:480px){.caption-menu{position:fixed;inset:auto 10px 12px;width:auto;max-width:none;max-height:80vh}.time-display{font-size:11px}.control-button{min-width:32px;min-height:32px}}
+@media(max-width:960px),(max-height:680px){.caption-menu{position:fixed;inset:auto 10px 12px;margin-inline-start:auto;width:auto;max-width:360px;max-height:80vh}}
+@media(max-width:480px){.time-display{font-size:11px}.control-button{min-width:32px;min-height:32px}}
 @media(forced-colors:active){button,select,input,summary{border:1px solid ButtonText!important}.caption-text{forced-color-adjust:none}.transcript-row[aria-current=true],.chapter[aria-current=true]{outline:2px solid Highlight}.controls{background:Canvas;color:CanvasText}}
 .ui-language-control{margin-left:auto;min-width:0}.ui-language-control select{max-width:150px;font-size:12px}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}@media(max-width:480px){header{flex-wrap:wrap}.heading{flex:1}.ui-language-control{margin-left:auto}}
+.ui-language-control select,.transcript-tools select,.transcript-tools input[type=search]{border-color:#64748b}
+.controls select,.caption-menu button{border-color:#94a3b8}
+.stage:focus-visible{outline-color:#fff;box-shadow:0 0 0 2px #1e40af}
+.chapter:focus-visible{outline-offset:-3px}
+.chapter[aria-current=true]:focus-visible{outline-color:#fff}
+.controls input[type=range],.reading-options input[type=range]{min-height:24px}
+footer a{text-decoration:underline;text-underline-offset:2px}
+#secondary-hint{display:block;margin-top:6px;font-size:.875rem;line-height:1.5;color:#cbd5e1}
+.caption-menu{scroll-padding-block:12px}
+.caption-actions{display:flex;gap:8px}
+.caption-actions button{flex:1;padding-inline:4px;overflow-wrap:anywhere}
+.caption-menu label{margin:8px 0 3px}
+.caption-menu output{margin-inline-start:8px}
+.caption-menu input{min-height:24px;margin:0}
+.caption-menu h3{margin-bottom:6px}
+.caption-menu select:disabled{opacity:.7}
+.stage.docked{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto}
+.stage.docked video,.stage.docked .controls{grid-area:1/1/2/2}
+.stage.docked .caption-overlay{grid-area:2/1;position:static;transform:none;width:92%;margin:6px auto}
+.stage.docked:is(:fullscreen,.frame-fullscreen){grid-template-rows:minmax(var(--controls-height,104px),1fr) auto;overflow:auto}
+.stage.docked:is(:fullscreen,.frame-fullscreen) video{min-height:0}
+@media(forced-colors:active){.caption-text{color:CanvasText!important;background:Canvas!important;text-shadow:none!important}}
+/* Keep the panel stable through short gaps. Long cues can always expand. */
+.stage.caption-panel::before{content:"";grid-area:2/1/3/2;font-size:calc(clamp(16px,2vw,34px) * var(--caption-scale,1));line-height:1.4;pointer-events:none}
+.stage.caption-panel[data-captions="single"]::before{min-height:calc(1lh + 20px)}
+.stage.caption-panel[data-captions="dual"]::before{min-height:calc(1.85lh + 25px)}
+.stage.docked.caption-panel .caption-overlay{width:100%;margin:0;padding:10px 4%;gap:5px;justify-content:center;background:var(--caption-surface)}
+.stage.caption-panel .caption-text{padding:0;background:none;text-wrap:balance;line-break:strict}
+.stage.caption-panel .caption-overlay:not([data-theme="3"]) .caption-text{text-shadow:none}
+.stage.caption-panel #caption-text{font-weight:600}
+.stage.caption-panel .caption-overlay[data-theme="0"] #secondary-text{color:#c6d9f3}
+/* Reserve two lines per track on portrait phones. */
+@media(max-width:600px) and (orientation:portrait){
+  header{display:grid;grid-template-columns:1fr auto;padding:12px;gap:6px 10px;margin-bottom:12px}
+  .heading{display:contents}
+  header .mark{display:none}
+  header h1{grid-column:1/-1;min-width:0;font-size:18px;text-wrap:balance}
+  header .subtitle{margin:0;font-size:12px}
+  .stage.enhanced{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto}
+  .stage.enhanced:is(:fullscreen,.frame-fullscreen){grid-template-rows:minmax(100px,1fr) auto auto;overflow:auto}
+  .stage.enhanced video{grid-area:1/1/2/2;min-height:0}
+  .stage.enhanced .controls{position:relative;grid-area:3/1/4/2;padding:3px 8px 6px;background:#101c30;opacity:1;pointer-events:auto}
+  .stage.enhanced.controls-hidden{cursor:auto}
+  .stage.enhanced.caption-panel::before{font-size:calc(clamp(16px,4.5vw,20px) * var(--caption-scale,1))}
+  .stage.caption-panel[data-captions="single"]::before{min-height:calc(2lh + 20px)}
+  .stage.caption-panel[data-captions="dual"]::before{min-height:calc(3.7lh + 25px)}
+  .stage.enhanced .control-row{margin:0;flex-wrap:nowrap;gap:clamp(1px,calc(5vw - 15px),6px)}
+  .stage.enhanced .control-button{width:clamp(32px,10vw,44px);height:40px}
+  .stage.enhanced .seek{width:calc(100% - 118px);height:28px}
+  .stage.enhanced .time-display{position:absolute;right:12px;top:8px;font-size:12px}
+  .stage.enhanced .volume{flex:1;max-width:80px;margin:0}
+  .stage.enhanced .control-spacer{display:none}
+  .stage.enhanced #speed{margin-inline-start:auto;font-size:12px;padding:6px 3px;max-width:66px;min-height:34px}
+  .stage.enhanced .caption-overlay{grid-area:1/1/2/2;font-size:clamp(16px,4.5vw,20px);line-height:1.4}
+  .stage.enhanced:not(.docked) .caption-overlay[data-position=bottom]{bottom:6%}
+  .stage.enhanced.docked .caption-overlay{grid-area:2/1/3/2}
+  .stage.enhanced.caption-panel .caption-overlay{padding-inline:12px}
+}
 </style>
 <script src="opencam-player.js" defer></script>
 </head>
@@ -53,9 +112,9 @@ footer{color:#536174}
 <header><span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="26" height="20" rx="4"/><path d="M13 10l8 4-8 4z" fill="currentColor" stroke="none"/><path d="M11 29h10"/></svg></span><div class="heading"><h1 id="title">%%TITLE%%</h1><div class="subtitle" id="summary"><span data-i18n="webPlayer">OpenCam · 網頁播放器</span></div></div><label id="ui-language-control" class="ui-language-control"><span class="sr-only" data-i18n="uiLanguage">介面語言</span><select id="ui-language" aria-label="介面語言" data-i18n-aria-label="uiLanguage"></select></label></header>
 <div class="layout" id="layout">
 <section class="player" id="player" aria-label="影片播放器" data-i18n-aria-label="videoPlayer">
-<div class="stage" id="stage" tabindex="0" aria-label="影片；空白鍵播放、方向鍵快轉" data-i18n-aria-label="videoKeys">
+<div class="stage" id="stage" role="group" tabindex="0" aria-label="影片；空白鍵播放、方向鍵快轉" data-i18n-aria-label="videoKeys">
 <video id="video" controls playsinline preload="metadata" src="media.mp4"><span data-i18n="unsupported">您的瀏覽器不支援影片播放。</span></video>
-<div class="caption-overlay" id="caption-overlay" data-position="bottom" hidden><span class="caption-text" id="caption-text"></span></div>
+<div class="caption-overlay" id="caption-overlay" data-position="auto" hidden><span class="caption-text" id="caption-text" dir="auto"></span><span class="caption-text" id="secondary-text" dir="auto" hidden></span></div>
 <div class="controls" id="controls" role="group" aria-label="播放控制" data-i18n-aria-label="controls">
 <input class="seek" id="seek" type="range" min="0" max="100" step="0.1" value="0" aria-label="播放進度" data-i18n-aria-label="seek">
 <div class="control-row">
@@ -65,19 +124,30 @@ footer{color:#536174}
 <span class="time-display"><span id="current-time">0:00</span> / <span id="total-time">0:00</span></span>
 <span class="control-spacer"></span>
 <select id="speed" aria-label="播放速度" data-i18n-aria-label="speed" title="播放速度" data-i18n-title="speedTitle"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option selected value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
-<button class="control-button" id="caption-button" type="button" aria-label="字幕" data-i18n-aria-label="captions" aria-controls="caption-menu" aria-expanded="false" aria-pressed="false" title="字幕" data-i18n-title="captions" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h4m-4 4h3m5-4h4m-4 4h3"/></svg></button>
+<button class="control-button" id="caption-button" type="button" aria-label="字幕" data-i18n-aria-label="captions" aria-haspopup="dialog" aria-controls="caption-menu" aria-expanded="false" aria-pressed="false" title="字幕" data-i18n-title="captions" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h4m-4 4h3m5-4h4m-4 4h3"/></svg></button>
 <button class="control-button" id="wide" type="button" aria-label="寬螢幕" data-i18n-aria-label="wide" aria-pressed="false" title="寬螢幕" data-i18n-title="wide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/></svg></button>
 <button class="control-button" id="fullscreen" type="button" aria-label="全螢幕" data-i18n-aria-label="fullscreen" aria-pressed="false" title="全螢幕" data-i18n-title="fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button>
 </div>
 <div class="caption-menu" id="caption-menu" role="dialog" aria-label="字幕設定" data-i18n-aria-label="captionSettings" hidden>
 <h3><span data-i18n="captions">字幕</span></h3>
-<label for="caption-language"><span data-i18n="language">語言</span></label><select id="caption-language"></select>
+<label for="caption-language" data-i18n="primaryCaption">主字幕</label><select id="caption-language"></select>
+<div id="secondary-control" hidden>
+<label for="secondary-language" data-i18n="secondaryCaption">副字幕</label><select id="secondary-language" aria-describedby="secondary-hint"></select>
+<small id="secondary-hint" data-i18n="secondaryHint">副字幕會以較小字級顯示在主字幕下方。</small>
+</div>
 <label for="caption-size"><span data-i18n="captionSize">字級</span><output id="caption-size-value">100%</output></label><input id="caption-size" type="range" min="75" max="200" step="25" value="100">
 <label for="caption-theme"><span data-i18n="appearance">樣式</span></label><select id="caption-theme"><option value="0" data-i18n="whiteBlack">白字黑底</option><option value="1" data-i18n="yellowBlack">黃字黑底</option><option value="2" data-i18n="blackWhite">黑字白底</option><option value="3" data-i18n="shadow">白字陰影</option></select>
 <label for="caption-opacity"><span data-i18n="opacity">背景不透明度</span></label><input id="caption-opacity" type="range" min="0" max="1" step="0.05" value="0.78">
-<label for="caption-position"><span data-i18n="position">位置</span></label><select id="caption-position"><option value="bottom" data-i18n="bottom">下方</option><option value="middle" data-i18n="middle">中間</option><option value="top" data-i18n="top">上方</option></select>
-<button id="caption-reset" type="button"><span data-i18n="resetAppearance">重設外觀</span></button>
-<button id="caption-close" type="button"><span data-i18n="closeSettings">關閉設定</span></button>
+<label for="caption-position" data-i18n="position">字幕位置</label>
+<select id="caption-position">
+<option value="auto" data-i18n="autoPosition">自動（依畫面大小）</option>
+<option value="bottom" data-i18n="bottom">影片內（下方）</option>
+<option value="middle" data-i18n="middle">影片內（中央）</option>
+<option value="top" data-i18n="top">影片內（上方）</option>
+<option value="below" data-i18n="below">影片下方（獨立字幕區）</option>
+</select>
+<div class="caption-actions"><button id="caption-reset" type="button"><span data-i18n="resetAppearance">重設外觀</span></button>
+<button id="caption-close" type="button"><span data-i18n="closeSettings">關閉設定</span></button></div>
 </div></div></div>
 <div class="details"><div class="current"><span class="caption"><span data-i18n="now">目前章節</span></span><span class="now" id="now"><span data-i18n="ready">準備播放</span></span></div></div>
 <div class="error" id="error" role="status" hidden></div>
@@ -136,6 +206,9 @@ window.addEventListener('DOMContentLoaded',()=>{
     "unsupported": "您的瀏覽器不支援影片播放。",
     "captions": "字幕",
     "language": "語言",
+    "primaryCaption": "主字幕",
+    "secondaryCaption": "副字幕",
+    "secondaryHint": "副字幕會以較小字級顯示在主字幕下方。",
     "captionSize": "字級",
     "appearance": "樣式",
     "whiteBlack": "白字黑底",
@@ -143,10 +216,12 @@ window.addEventListener('DOMContentLoaded',()=>{
     "blackWhite": "黑字白底",
     "shadow": "白字陰影",
     "opacity": "背景不透明度",
-    "position": "位置",
-    "bottom": "下方",
-    "middle": "中間",
-    "top": "上方",
+    "position": "字幕位置",
+    "autoPosition": "自動（依畫面大小）",
+    "bottom": "影片內（下方）",
+    "middle": "影片內（中央）",
+    "top": "影片內（上方）",
+    "below": "影片下方（獨立字幕區）",
     "resetAppearance": "重設外觀",
     "closeSettings": "關閉設定",
     "now": "目前章節",
@@ -242,6 +317,125 @@ window.addEventListener('DOMContentLoaded',()=>{
     "uiLanguage": "介面語言",
     "unknownLanguage": "其他語言"
   },
+  "zh-CN": {
+    "skipPlayer": "跳至播放器",
+    "skipChapters": "跳至章节",
+    "skipTranscript": "跳至逐字稿",
+    "webPlayer": "OpenCam · 网页播放器",
+    "unsupported": "您的浏览器不支持视频播放。",
+    "captions": "字幕",
+    "language": "语言",
+    "primaryCaption": "主字幕",
+    "secondaryCaption": "副字幕",
+    "secondaryHint": "副字幕会以较小的字号显示在主字幕下方。",
+    "captionSize": "字号",
+    "appearance": "样式",
+    "whiteBlack": "白字黑底",
+    "yellowBlack": "黄字黑底",
+    "blackWhite": "黑字白底",
+    "shadow": "白字阴影",
+    "opacity": "背景不透明度",
+    "position": "字幕位置",
+    "autoPosition": "自动（根据画面大小）",
+    "bottom": "视频内（底部）",
+    "middle": "视频内（居中）",
+    "top": "视频内（顶部）",
+    "below": "视频下方（独立字幕区）",
+    "resetAppearance": "重置外观",
+    "closeSettings": "关闭设置",
+    "now": "当前章节",
+    "ready": "准备播放",
+    "chapters": "章节",
+    "transcript": "逐字稿",
+    "reading": "阅读设置",
+    "follow": "跟随播放",
+    "readingSize": "阅读字号",
+    "spacing": "行距",
+    "standard": "标准",
+    "relaxed": "宽松",
+    "spacious": "加宽",
+    "background": "阅读背景",
+    "default": "默认配色",
+    "dark": "深色高对比度",
+    "warm": "暖白背景",
+    "reset": "重置阅读设置",
+    "downloadHeading": "下载完整逐字稿",
+    "timestamps": "下载时包含时间戳",
+    "html": "阅读版 HTML",
+    "txt": "纯文本 TXT",
+    "downloadNote": "下载所选语言的完整逐字稿，不受搜索结果影响。",
+    "transcriptLanguage": "逐字稿语言",
+    "more": "加载更多",
+    "keyboard": "键盘操作说明",
+    "accessTitle": "快速定位（Accesskey）",
+    "accessLetter": "字母",
+    "accessMacExtra": "部分浏览器还需按住 Shift。",
+    "accessNote": "如果焦点只移到了定位链接上，请再按 Enter。若与辅助工具的快捷键冲突，可用 Tab 导航。",
+    "player": "播放器",
+    "navigation": "页面导航",
+    "nextHelp": "下一个或上一个控件。页面顶部提供各区域的定位链接。",
+    "accessModifiers": "Accesskey 定位快捷键在 Windows Chrome 和 Edge 中为 Alt + 字母，在 Windows Firefox 中为 Alt + Shift + 字母。macOS 使用 Control + Option + 字母，部分浏览器还需按住 Shift。如果焦点只移到了定位链接上，请再按 Enter。若与辅助工具的快捷键冲突，可用 Tab 导航。",
+    "transcriptAvailability": "只有视频附带字幕时才会显示逐字稿。",
+    "activateHelp": "打开当前链接或按下按钮。",
+    "videoArea": "视频区",
+    "focusHelp": "用 Accesskey C 或 Tab 移至视频区，看到焦点框后即可操作。当焦点位于滑块或菜单时，按键只调整该控件。",
+    "playPauseHelp": "播放／暂停",
+    "seekHelp": "快退／快进 5 秒",
+    "fullscreenHelp": "切换全屏",
+    "indexHelp": "章节与逐字稿",
+    "onTabs": "在选项卡上",
+    "tabsHelp": "切换可用的选项卡，再按 Tab 移至内容。",
+    "homeHelp": "选择第一个或最后一个选项卡。",
+    "onEntry": "在列表项上",
+    "entryHelp": "选择章节后跳转并播放。选择逐字稿后跳转并保持当前播放或暂停状态。",
+    "settingsControls": "设置与控件",
+    "escapeHelp": "关闭阅读或字幕设置，焦点返回原按钮。未打开设置时退出全屏。",
+    "onLists": "在滑块或菜单上",
+    "adjustHelp": "调整当前数值。在搜索框中输入文字不会触发视频快捷键。",
+    "createdBefore": "使用",
+    "createdAfter": "制作",
+    "quick": "快速导航",
+    "videoPlayer": "视频播放器",
+    "videoKeys": "视频。按空格键播放，用方向键快进或快退",
+    "controls": "播放控制",
+    "seek": "播放进度",
+    "play": "播放",
+    "playPause": "播放／暂停",
+    "mute": "静音",
+    "volume": "音量",
+    "speed": "播放速度",
+    "speedTitle": "播放速度",
+    "wide": "宽屏",
+    "fullscreen": "全屏",
+    "captionSettings": "字幕设置",
+    "index": "教材索引",
+    "videoChapters": "视频章节",
+    "closeReading": "关闭阅读设置",
+    "searchPlaceholder": "搜索字幕文本…",
+    "search": "搜索逐字稿",
+    "entries": "逐字稿内容",
+    "goControls": "移至操作区",
+    "summary": "视频总时长 {duration} · {count} 个章节",
+    "start": "开始时间",
+    "duration": "片段时长",
+    "dataError": "无法加载播放器数据，请确认 opencam-player.js 与 index.html 位于同一文件夹。",
+    "mediaError": "无法播放视频，请确认 media.mp4 与网页位于同一文件夹，或改用支持 H.264／AAC 的浏览器。",
+    "subtitleError": "字幕数据不完整，视频仍可播放。",
+    "noSubtitles": "请先添加字幕",
+    "results": "搜索结果",
+    "captionCount": "字幕",
+    "transcriptNote": "逐字稿来自所附字幕。请作者核对并补充必要的说话者信息、声音和画面描述。",
+    "downloadReady": "完整逐字稿已准备好",
+    "downloadError": "无法创建下载文件，请使用支持下载的浏览器。",
+    "off": "关闭字幕",
+    "pause": "暂停",
+    "playError": "无法开始播放，请再次按播放键或检查视频文件。",
+    "unmute": "取消静音",
+    "exitFullscreen": "退出全屏",
+    "restore": "恢复布局",
+    "uiLanguage": "界面语言",
+    "unknownLanguage": "其他语言"
+  },
   "en": {
     "skipPlayer": "Skip to player",
     "skipChapters": "Skip to chapters",
@@ -250,6 +444,9 @@ window.addEventListener('DOMContentLoaded',()=>{
     "unsupported": "Your browser does not support video playback.",
     "captions": "Subtitles",
     "language": "Language",
+    "primaryCaption": "Primary subtitles",
+    "secondaryCaption": "Secondary subtitles",
+    "secondaryHint": "Secondary subtitles appear below the primary subtitles in smaller text.",
     "captionSize": "Text size",
     "appearance": "Appearance",
     "whiteBlack": "White on black",
@@ -257,10 +454,12 @@ window.addEventListener('DOMContentLoaded',()=>{
     "blackWhite": "Black on white",
     "shadow": "White with shadow",
     "opacity": "Background opacity",
-    "position": "Position",
-    "bottom": "Bottom",
-    "middle": "Middle",
-    "top": "Top",
+    "position": "Subtitle position",
+    "autoPosition": "Automatic (fit to screen)",
+    "bottom": "In video (bottom)",
+    "middle": "In video (center)",
+    "top": "In video (top)",
+    "below": "Below video (separate area)",
     "resetAppearance": "Reset appearance",
     "closeSettings": "Close settings",
     "now": "Now playing",
@@ -364,6 +563,9 @@ window.addEventListener('DOMContentLoaded',()=>{
     "unsupported": "このブラウザーは動画の再生に対応していません。",
     "captions": "字幕",
     "language": "言語",
+    "primaryCaption": "主字幕",
+    "secondaryCaption": "副字幕",
+    "secondaryHint": "副字幕は主字幕の下に小さく表示されます。",
     "captionSize": "文字サイズ",
     "appearance": "表示スタイル",
     "whiteBlack": "黒地に白文字",
@@ -371,10 +573,12 @@ window.addEventListener('DOMContentLoaded',()=>{
     "blackWhite": "白地に黒文字",
     "shadow": "影付き白文字",
     "opacity": "背景の不透明度",
-    "position": "位置",
-    "bottom": "下",
-    "middle": "中央",
-    "top": "上",
+    "position": "字幕の表示位置",
+    "autoPosition": "自動（画面に合わせる）",
+    "bottom": "映像内（下）",
+    "middle": "映像内（中央）",
+    "top": "映像内（上）",
+    "below": "映像の下（字幕専用エリア）",
     "resetAppearance": "表示をリセット",
     "closeSettings": "設定を閉じる",
     "now": "現在のチャプター",
@@ -473,7 +677,7 @@ window.addEventListener('DOMContentLoaded',()=>{
 };
   const readPref=key=>{try{return window.localStorage?.getItem(key)??null}catch{return null}};
   const writePref=(key,value)=>{try{window.localStorage?.setItem(key,value)}catch{}};
-  const supported=['zh-TW','en','ja'];
+  const supported=['zh-TW','zh-CN','en','ja'];
   const normalizeUiOptions=options=>{
     let enabled=supported.filter(code=>Array.isArray(options?.enabledLanguages)&&options.enabledLanguages.includes(code));
     if(!enabled.length)enabled=[...supported];
@@ -484,9 +688,14 @@ window.addEventListener('DOMContentLoaded',()=>{
     if(enabled.length===1)return enabled[0];
     if(enabled.includes(remembered))return remembered;
     const code=typeof browserLanguage==='string'?browserLanguage.trim().toLowerCase().replace(/_/g,'-'):'';
-    const detected=!code?'zh-TW':/^zh(?:-|$)/.test(code)?'zh-TW':/^ja(?:-|$)/.test(code)?'ja':'en';
+    const chinese=/^zh(?:-|$)/.test(code);
+    const simplified=/^zh-(?:hans|cn|sg)(?:-|$)/.test(code);
+    const detected=!code?'zh-TW':chinese?(simplified?'zh-CN':'zh-TW'):/^ja(?:-|$)/.test(code)?'ja':'en';
     const selected=configured==='auto'?detected:configured;
-    return enabled.includes(selected)?selected:['en','zh-TW','ja'].find(lang=>enabled.includes(lang));
+    if(enabled.includes(selected))return selected;
+    if(chinese&&enabled.includes('zh-TW'))return 'zh-TW';
+    if(chinese&&enabled.includes('zh-CN'))return 'zh-CN';
+    return ['en','zh-TW','zh-CN','ja'].find(lang=>enabled.includes(lang));
   };
   let browserLanguage;
   try{browserLanguage=window.navigator?.languages?.[0]||window.navigator?.language}catch{}
@@ -502,7 +711,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   };
   const languageSelect=document.getElementById('ui-language');
   document.getElementById('ui-language-control').hidden=uiOptions.enabledLanguages.length===1;
-  for(const code of uiOptions.enabledLanguages){const option=document.createElement('option');option.value=code;option.textContent=({'zh-TW':'繁體中文',en:'English',ja:'日本語'})[code];languageSelect.append(option);}
+  for(const code of uiOptions.enabledLanguages){const option=document.createElement('option');option.value=code;option.textContent=({'zh-TW':'繁體中文','zh-CN':'简体中文',en:'English',ja:'日本語'})[code];languageSelect.append(option);}
   languageSelect.value=uiLanguage;translateStatic();
   let refreshUi=()=>{},errorKey=null,downloadKey=null;
   const setUiLanguage=(language,remember=false)=>{
@@ -528,7 +737,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     const start=document.createElement('span'),duration=document.createElement('span'),length=Math.max(0,chapter.end-chapter.start);
     start.textContent='▶ '+time(chapter.start);start.title=t('start');
     duration.textContent='◷ '+(length>0&&length<1?'<0:01':time(length));duration.title=t('duration');
-    button.setAttribute('aria-label',chapter.title+' · '+start.title+' '+time(chapter.start)+' · '+duration.title+' '+(length>0&&length<1?'<0:01':time(length)));
+    button.setAttribute('aria-description','▶ '+start.title+' · ◷ '+duration.title);
     times.append(start,duration);copy.append(title,times);button.append(number,copy);
     button.addEventListener('click',()=>{if(video.readyState<1)pending=chapter.start;else video.currentTime=chapter.start;video.play().catch(()=>{});update(chapter.start)});
     document.getElementById('chapters').append(button);buttons.push(button);
@@ -542,6 +751,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     speed=document.getElementById('speed'),wide=document.getElementById('wide'),fullscreen=document.getElementById('fullscreen');
   let hideTimer,fullscreenPending=false;
   const captionButton=document.getElementById('caption-button'),captionMenu=document.getElementById('caption-menu'),
+    secondaryLanguage=document.getElementById('secondary-language'),secondaryText=document.getElementById('secondary-text'),
     captionLanguage=document.getElementById('caption-language'),captionOverlay=document.getElementById('caption-overlay'),
     captionText=document.getElementById('caption-text'),captionSize=document.getElementById('caption-size'),
     captionTheme=document.getElementById('caption-theme'),captionOpacity=document.getElementById('caption-opacity'),captionPosition=document.getElementById('caption-position');
@@ -562,10 +772,11 @@ window.addEventListener('DOMContentLoaded',()=>{
   const defaultTrack=subtitleTracks.find(t=>t.id===data.subtitles?.defaultTrackId)||subtitleTracks.find(t=>t.language==='zh-TW')||subtitleTracks[0];
   const subtitleLanguageLabel=track=>{
     const code=track.language.replace(/_/g,'-');
-    const names={'zh-TW':{'zh-tw':'繁體中文（台灣）','zh-cn':'簡體中文（中國大陸）',en:'英文',ja:'日文'},en:{'zh-tw':'Traditional Chinese (Taiwan)','zh-cn':'Simplified Chinese (China)',en:'English',ja:'Japanese'},ja:{'zh-tw':'繁体字中国語（台湾）','zh-cn':'簡体字中国語（中国）',en:'英語',ja:'日本語'}};
+    const names={'zh-TW':{'zh-tw':'繁體中文（台灣）','zh-cn':'簡體中文（中國大陸）',en:'英文',ja:'日文'},'zh-CN':{'zh-tw':'繁体中文（台湾）','zh-cn':'简体中文（中国大陆）',en:'英语',ja:'日语'},en:{'zh-tw':'Traditional Chinese (Taiwan)','zh-cn':'Simplified Chinese (China)',en:'English',ja:'Japanese'},ja:{'zh-tw':'繁体字中国語（台湾）','zh-cn':'簡体字中国語（中国）',en:'英語',ja:'日本語'}};
     let name=names[uiLanguage][code.toLowerCase()];
     if(!name){try{name=new Intl.DisplayNames([uiLanguage],{type:'language'}).of(code)}catch{}}
-    return (name||t('unknownLanguage'))+' ('+code+')';
+    const variants=subtitleTracks.filter(item=>item.language.replace(/_/g,'-').toLowerCase()===code.toLowerCase());
+    return (name||t('unknownLanguage'))+' ('+code+')'+(variants.length>1?' · '+(variants.indexOf(track)+1):'');
   };
   const sidebar=document.getElementById('sidebar'),playerPane=document.getElementById('player');
   const syncSidebarHeight=()=>{
@@ -729,19 +940,78 @@ window.addEventListener('DOMContentLoaded',()=>{
   for(const format of ['html','txt']){const button=document.getElementById('download-'+format);button.disabled=!subtitleTracks.length;button.addEventListener('click',()=>downloadTranscript(format));}
   const preference=readPref(choiceKey);
   let subtitleId=preference==='off'||subtitleTracks.some(t=>t.id===preference)?preference:defaultTrack?.id||'off';
-  let appearance={size:100,theme:0,opacity:.78,position:'bottom'},captionFrame=null,captionFrameNative=false;
+  const defaultAppearance={size:100,theme:0,opacity:.78,placement:'auto'};
+  const validPlacement=value=>['auto','bottom','middle','top','below'].includes(value)?value:'auto';
+  let appearance={...defaultAppearance},captionFrame=null,captionFrameNative=false;
   try{const saved=JSON.parse(readPref('opencam.captionAppearance')||'null');if(saved){
     if(Number.isFinite(saved.size)&&saved.size>=75&&saved.size<=200)appearance.size=saved.size;
     if([0,1,2,3].includes(saved.theme))appearance.theme=saved.theme;
     if(Number.isFinite(saved.opacity)&&saved.opacity>=0&&saved.opacity<=1)appearance.opacity=saved.opacity;
-    if(['top','middle','bottom'].includes(saved.position))appearance.position=saved.position;
+    // Older players saved 'bottom' even when using the automatic phone layout.
+    const legacy=['top','middle'].includes(saved.position)?saved.position:'auto';
+    appearance.placement=validPlacement(saved.placement??legacy);
   }}catch{}
-  const renderCaptions=()=>{
-    const track=subtitleTracks.find(t=>t.id===subtitleId),position=video.currentTime;
-    captionText.setAttribute('lang',track?.language||'und');captionText.setAttribute('dir','auto');
-    const text=track&&!video.ended?track.cues.filter(c=>position>=c.start&&position<c.end).map(c=>c.text).join('\n'):'';
-    captionText.textContent=text;captionOverlay.hidden=text.length===0;
+  let secondaryId=readPref(choiceKey+'.secondary')||'off';
+  // Index only tracks being viewed. A long cue can span several shorter ones.
+  const cueIndexes=new WeakMap();
+  const activeText=(track,position)=>{
+    if(!track||video.ended)return '';
+    let index=cueIndexes.get(track);
+    if(!index){
+      const cues=track.cues.slice().sort((a,b)=>a.start-b.start);
+      let end=0;
+      const ends=cues.map(c=>end=Math.max(end,c.end));
+      index={cues,ends};cueIndexes.set(track,index);
+    }
+    const {cues,ends}=index;
+    let low=0,high=cues.length;
+    while(low<high){
+      const mid=(low+high)>>>1;
+      if(cues[mid].start<=position)low=mid+1;else high=mid;
+    }
+    const lines=[];
+    for(let i=low-1;i>=0&&ends[i]>position;i--)if(cues[i].end>position)lines.push(cues[i].text);
+    return lines.reverse().join('\n');
   };
+  const setCaptionLine=(line,text)=>{
+    if(line.textContent!==text)line.textContent=text;
+    if(line.hidden!==(!text))line.hidden=!text;
+  };
+  const renderCaptions=()=>{
+    const position=video.currentTime;
+    const primary=activeText(subtitleTracks.find(t=>t.id===subtitleId),position);
+    const secondary=activeText(subtitleTracks.find(t=>t.id===secondaryId),position);
+    setCaptionLine(captionText,primary);setCaptionLine(secondaryText,secondary);
+    const empty=!primary&&!secondary;
+    if(captionOverlay.hidden!==empty)captionOverlay.hidden=empty;
+  };
+  // Move oversized subtitles below the picture rather than clipping them behind the controls.
+  if(window.ResizeObserver){
+    const layoutCaptions=()=>{
+      const full=stage.matches(':fullscreen,.frame-fullscreen');
+      const height=full?stage.clientHeight:video.clientHeight;
+      stage.style.setProperty('--video-height',height+'px');
+      const controlsHeight=controls.offsetHeight;
+      stage.style.setProperty('--controls-height',controlsHeight+'px');
+      const separateControls=getComputedStyle(controls).position==='relative';
+      const position=appearance.placement;
+      const panel=position==='below'||(position==='auto'&&(separateControls||(secondaryId!=='off'&&height<290)));
+      stage.classList.toggle('caption-panel',panel);
+      // Compare against the space the picture would have without the panel.
+      // Keep the preference intact if one oversized cue needs extra space.
+      const picture=separateControls&&full?height-controlsHeight:height;
+      const available=separateControls?picture:picture-controlsHeight;
+      const textHeight=captionOverlay.scrollHeight;
+      const bottom=position==='middle'?(picture+textHeight)/2:position==='top'?picture*.06+textHeight:
+        textHeight+(separateControls?picture*.06:0);
+      stage.classList.toggle('docked',panel||(!captionOverlay.hidden&&bottom>available));
+    };
+    const observer=new window.ResizeObserver(layoutCaptions);
+    for(const element of [video,controls,captionOverlay])observer.observe(element);
+    const changes=new window.MutationObserver(layoutCaptions);
+    changes.observe(captionOverlay,{attributes:true,attributeFilter:['data-position']});
+    changes.observe(stage,{attributes:true,attributeFilter:['data-captions']});
+  }
   const cancelCaptionFrame=()=>{
     if(captionFrame!==null){if(captionFrameNative)video.cancelVideoFrameCallback?.(captionFrame);else window.cancelAnimationFrame?.(captionFrame);captionFrame=null;}
   };
@@ -750,35 +1020,61 @@ window.addEventListener('DOMContentLoaded',()=>{
     if(video.requestVideoFrameCallback){captionFrameNative=true;captionFrame=video.requestVideoFrameCallback(()=>{renderCaptions();scheduleCaptions()});}
     else if(window.requestAnimationFrame){captionFrameNative=false;captionFrame=window.requestAnimationFrame(()=>{renderCaptions();scheduleCaptions()});}
   };
-  const setSubtitle=id=>{
-    subtitleId=subtitleTracks.some(t=>t.id===id)?id:'off';captionLanguage.value=subtitleId;
-    captionButton.setAttribute('aria-pressed',String(subtitleId!=='off'));writePref(choiceKey,subtitleId);
+  const fillLanguages=(select,tracks)=>{
+    const off=document.createElement('option');off.value='off';off.textContent=t('off');
+    select.replaceChildren(off);
+    for(const track of tracks){
+      const option=document.createElement('option');option.value=track.id;option.textContent=subtitleLanguageLabel(track);select.append(option);
+    }
+  };
+  const setSubtitle=(id,second)=>{
+    const primary=subtitleTracks.find(t=>t.id===id);
+    const secondary=primary&&subtitleTracks.find(t=>t.id===second&&t.id!==id);
+    subtitleId=primary?.id||'off';secondaryId=secondary?.id||'off';
+    captionLanguage.value=subtitleId;
+    if(subtitleTracks.length>1&&secondaryLanguage.dataset.primary!==subtitleId){
+      fillLanguages(secondaryLanguage,subtitleTracks.filter(t=>t.id!==subtitleId));
+      secondaryLanguage.dataset.primary=subtitleId;
+    }
+    secondaryLanguage.disabled=!primary;secondaryLanguage.value=secondaryId;
+    captionText.setAttribute('lang',primary?.language.replace(/_/g,'-')||'und');
+    secondaryText.setAttribute('lang',secondary?.language.replace(/_/g,'-')||'und');
+    stage.dataset.captions=secondary?'dual':primary?'single':'off';
+    captionButton.setAttribute('aria-pressed',String(!!primary));
+    writePref(choiceKey,subtitleId);writePref(choiceKey+'.secondary',secondaryId);
     cancelCaptionFrame();renderCaptions();scheduleCaptions();showControls();
   };
   const applyCaptionAppearance=()=>{
     captionSize.value=String(appearance.size);document.getElementById('caption-size-value').textContent=appearance.size+'%';
-    captionTheme.value=String(appearance.theme);captionOpacity.value=String(appearance.opacity);captionPosition.value=appearance.position;
-    captionText.style.fontSize=appearance.size+'%';captionText.style.color=appearance.theme===1?'#ffe45c':appearance.theme===2?'#111':'#fff';
-    captionText.style.backgroundColor=appearance.theme===3?'transparent':appearance.theme===2?'rgba(255,255,255,'+appearance.opacity+')':'rgba(0,0,0,'+appearance.opacity+')';
-    captionText.style.textShadow=appearance.theme===2?'none':'0 1px 3px #000,1px 0 2px #000,-1px 0 2px #000';
-    captionOverlay.dataset.position=appearance.position;writePref('opencam.captionAppearance',JSON.stringify(appearance));showControls();
+    captionTheme.value=String(appearance.theme);captionOpacity.value=String(appearance.opacity);captionPosition.value=appearance.placement;
+    captionSize.setAttribute('aria-valuetext',appearance.size+'%');
+    captionOpacity.setAttribute('aria-valuetext',Math.round(appearance.opacity*100)+'%');
+    captionText.style.fontSize=appearance.size+'%';
+    secondaryText.style.fontSize=appearance.size*.85+'%';
+    stage.style.setProperty('--caption-scale',appearance.size/100);
+    captionOverlay.dataset.theme=String(appearance.theme);
+    captionOverlay.style.setProperty('--caption-color',appearance.theme===1?'#ffe45c':appearance.theme===2?'#111':'#fff');
+    captionOverlay.style.setProperty('--caption-surface',appearance.theme===3?'transparent':appearance.theme===2?'rgba(255,255,255,'+appearance.opacity+')':'rgba(0,0,0,'+appearance.opacity+')');
+    captionOverlay.style.setProperty('--caption-shadow',appearance.theme===2?'none':'0 1px 3px #000,1px 0 2px #000,-1px 0 2px #000');
+    captionOverlay.dataset.position=appearance.placement;writePref('opencam.captionAppearance',JSON.stringify(appearance));showControls();
   };
   const closeCaptionMenu=()=>{captionMenu.hidden=true;captionButton.setAttribute('aria-expanded','false');showControls()};
   document.getElementById('caption-close').addEventListener('click',()=>{closeCaptionMenu();captionButton.focus?.()});
   document.addEventListener('focusin',e=>{if(!captionMenu.hidden&&!captionMenu.contains(e.target)&&e.target!==captionButton)closeCaptionMenu()});
   if(subtitleTracks.length){
     captionButton.hidden=false;
-    const off=document.createElement('option');off.value='off';off.textContent=t('off');captionLanguage.append(off);
-    subtitleTracks.forEach(track=>{const option=document.createElement('option');option.value=track.id;option.textContent=subtitleLanguageLabel(track);captionLanguage.append(option)});
-    setSubtitle(subtitleId);applyCaptionAppearance();
+    document.getElementById('secondary-control').hidden=subtitleTracks.length<2;
+    fillLanguages(captionLanguage,subtitleTracks);
+    setSubtitle(subtitleId,secondaryId);applyCaptionAppearance();
   }
   captionButton.addEventListener('click',()=>{captionMenu.hidden=!captionMenu.hidden;captionButton.setAttribute('aria-expanded',String(!captionMenu.hidden));if(!captionMenu.hidden)captionLanguage.focus?.();showControls()});
-  captionLanguage.addEventListener('change',()=>setSubtitle(captionLanguage.value));
+  captionLanguage.addEventListener('change',()=>setSubtitle(captionLanguage.value,captionLanguage.value===secondaryId?subtitleId:secondaryId));
+  secondaryLanguage.addEventListener('change',()=>setSubtitle(subtitleId,secondaryLanguage.value));
   captionSize.addEventListener('input',()=>{const value=Number(captionSize.value);appearance.size=Number.isFinite(value)?Math.max(75,Math.min(200,value)):100;applyCaptionAppearance()});
   captionTheme.addEventListener('change',()=>{const value=Number(captionTheme.value);appearance.theme=[0,1,2,3].includes(value)?value:0;applyCaptionAppearance()});
   captionOpacity.addEventListener('input',()=>{const value=Number(captionOpacity.value);appearance.opacity=Number.isFinite(value)?Math.max(0,Math.min(1,value)):.78;applyCaptionAppearance()});
-  captionPosition.addEventListener('change',()=>{appearance.position=['top','middle','bottom'].includes(captionPosition.value)?captionPosition.value:'bottom';applyCaptionAppearance()});
-  document.getElementById('caption-reset').addEventListener('click',()=>{appearance={size:100,theme:0,opacity:.78,position:'bottom'};applyCaptionAppearance()});
+  captionPosition.addEventListener('change',()=>{appearance.placement=validPlacement(captionPosition.value);applyCaptionAppearance()});
+  document.getElementById('caption-reset').addEventListener('click',()=>{appearance={...defaultAppearance};applyCaptionAppearance()});
   ['timeupdate','seeked','loadedmetadata','pause','ended'].forEach(event=>video.addEventListener(event,renderCaptions));
   video.addEventListener('play',()=>{cancelCaptionFrame();renderCaptions();scheduleCaptions()});
   ['pause','ended'].forEach(event=>video.addEventListener(event,cancelCaptionFrame));
@@ -792,7 +1088,8 @@ window.addEventListener('DOMContentLoaded',()=>{
   };
   const syncPlay=()=>{play.classList.toggle('playing',!video.paused&&!video.ended);play.setAttribute('aria-label',video.paused?t('play'):t('pause'));showControls()};
   const togglePlay=()=>{if(video.paused||video.ended)video.play().catch(()=>{showControls();showError('playError');});else video.pause()};
-  const syncVolume=()=>{volume.value=String(video.volume);mute.setAttribute('aria-pressed',String(video.muted||video.volume===0));
+  const syncVolume=()=>{volume.value=String(video.volume);
+    volume.setAttribute('aria-valuetext',Math.round(video.volume*100)+'%');mute.setAttribute('aria-pressed',String(video.muted||video.volume===0));
     mute.setAttribute('aria-label',video.muted||video.volume===0?t('unmute'):t('mute'));mute.title=video.muted||video.volume===0?t('unmute'):t('mute')};
   const syncFullscreen=()=>{if(document.fullscreenElement===stage){stage.classList.remove('frame-fullscreen');document.body.classList.remove('frame-fullscreen-active');}
     const active=document.fullscreenElement===stage||stage.classList.contains('frame-fullscreen');
@@ -832,12 +1129,12 @@ window.addEventListener('DOMContentLoaded',()=>{
 
   refreshUi=()=>{
     document.getElementById('summary').textContent=t('summary',{duration:time(data.chapters.at(-1)?.end||0),count:data.chapters.length});
-    buttons.forEach((button,index)=>{
-      const chapter=data.chapters[index],length=Math.max(0,chapter.end-chapter.start),times=button.children[1].children[1];
+    buttons.forEach(button=>{
+      const times=button.children[1].children[1];
       times.children[0].title=t('start');times.children[1].title=t('duration');
-      button.setAttribute('aria-label',chapter.title+' · '+t('start')+' '+time(chapter.start)+' · '+t('duration')+' '+(length>0&&length<1?'<0:01':time(length)));
+      button.setAttribute('aria-description','▶ '+t('start')+' · ◷ '+t('duration'));
     });
-    for(const select of [captionLanguage,transcriptLanguage])
+    for(const select of [captionLanguage,secondaryLanguage,transcriptLanguage])
       for(const option of select.children){const track=subtitleTracks.find(track=>track.id===option.value);option.textContent=track?subtitleLanguageLabel(track):t('off');}
     const end=Math.min(transcriptMatches.length,transcriptStart+transcriptLimit);
     transcriptStatus.textContent=!subtitleTracks.length?t('noSubtitles'):(transcriptSearch.value.trim()?t('results'):t('captionCount'))+' '+transcriptMatches.length+' · '+(end?transcriptStart+1:0)+'–'+end;

@@ -111,6 +111,40 @@ public sealed class ProjectScrubbingTests
         Assert.Equal(7_000_000, vm.PlayheadTicks);
     }
     [AvaloniaFact]
+    public async Task RulerDragAcrossClipsDropsOldFrameAndFetchesNewClipBeforeMouseUp()
+    {
+        var client = new ScrubClient { Second = new ProjectClip { Id = Guid.NewGuid(), Name = "Next", OutPts = 1000 } };
+        client.State = client.State with { ClipCount = 2 };
+        var vm = new ProjectWorkspaceViewModel(client);
+        await vm.RefreshAsync();
+        Assert.Equal(2 * TimeSpan.TicksPerSecond, vm.DurationTicks);
+        var timeline = new ProjectTimelineControl { DataContext = vm };
+        var window = new Window { Content = timeline, Width = 1000, Height = 260 };
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            window.MouseDown(new(200, 24), MouseButton.Left);
+            Assert.True(vm.IsScrubbingPreview);
+            var poll = vm.PollPreviewAsync();
+            window.MouseMove(new(700, 24));
+            client.Complete(); await poll;
+            Assert.Null(vm.PreviewFrame);
+            client.Pending = new();
+            poll = vm.PollPreviewAsync();
+            Assert.Equal(vm.PlayheadTicks, client.FrameTicks);
+            client.Pending.SetResult(new(true, null, client.State) {
+                Frame = new(0, client.FrameTicks, client.Second.Id, new byte[ProjectFrameReply.ByteCount]) });
+            await poll;
+            Assert.True(vm.IsScrubbingPreview);
+            Assert.Equal(client.Second.Id, vm.PreviewFrame?.ClipId);
+            window.MouseUp(new(800, 24), MouseButton.Left);
+            Assert.False(vm.IsScrubbingPreview);
+            Assert.Empty(client.Edits);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task DragKeepsLastPictureAndPublishesFramesBeforeRelease()
     {
         var client = new ScrubClient(); var vm = new ProjectWorkspaceViewModel(client);
@@ -169,6 +203,7 @@ public sealed class ProjectScrubbingTests
 
     private sealed class ScrubClient : IProjectClient
     {
+        public ProjectClip? Second;
         public ProjectClip Clip = new() { Id = Guid.NewGuid(), Name = "Frame", InPts = 0, OutPts = 1000 };
         public ProjectSnapshot State = new(Guid.NewGuid(), "Test", "/test", 0, 0, ProjectMode.Ready, 1, false, false)
             { ServerInstanceId = Guid.NewGuid() };
@@ -190,6 +225,10 @@ public sealed class ProjectScrubbingTests
             if (command == "StopProjectPreview") { Stops++;
                 if (HeldStop is not null) return HeldStop.Task;
                 return Task.FromResult(new ProjectReply(true, null, State) { Playback = new(generation, PlayTicks, false, null) }); }
+            if (Second is { } next)
+                return Task.FromResult(new ProjectReply(true, null, State, [Clip, next]) {
+                    TimelineClips = [new(Clip.Id, 0, TimeSpan.TicksPerSecond),
+                        new(next.Id, TimeSpan.TicksPerSecond, 2 * TimeSpan.TicksPerSecond)] });
             return Task.FromResult(new ProjectReply(true, null, State, [Clip]) {
                 TimelineClips = [new(Clip.Id, 0, TimeSpan.TicksPerSecond)] });
         }

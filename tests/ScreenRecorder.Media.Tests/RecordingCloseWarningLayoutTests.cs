@@ -16,9 +16,11 @@ public sealed class RecordingCloseWarningLayoutTests
     [InlineData(AppLanguage.ZhTw, false)]
     [InlineData(AppLanguage.EnUs, false)]
     [InlineData(AppLanguage.JaJp, false)]
+    [InlineData(AppLanguage.ZhCn, false)]
     [InlineData(AppLanguage.ZhTw, true)]
     [InlineData(AppLanguage.EnUs, true)]
     [InlineData(AppLanguage.JaJp, true)]
+    [InlineData(AppLanguage.ZhCn, true)]
     public void WarningActionsCenterTheirLabels(AppLanguage language, bool unconfirmed)
     {
         var strings = LanguageManager.Instance;

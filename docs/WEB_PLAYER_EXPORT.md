@@ -58,25 +58,40 @@ window.OpenCamPlayerData = {
 
 網頁仍只有三個固定檔案；`opencam-player.js` 的可選 `subtitles` 欄位包含 `defaultTrackId` 和 `tracks`，每軌含 `id`、`language`、`label`、`cues`，每則為秒數 `start`／`end` 與純文字 `text`。字幕不燒入 MP4、不額外重編碼。CC 選單預設開啟指定語言，可關閉及即時改變外觀；瀏覽器儲存偏好不可用時仍可操作。字幕不執行 HTML／樣式指令，原生畫中畫字幕不在支援範圍。離線瀏覽器、觸控及 Windows 原生視窗仍待人工驗收。
 
+### 雙語字幕
+
+在編輯器使用「附加影片字幕」加入兩軌以上的 SRT 或 VTT，確認語言和時間碼後匯出網頁播放器。既有網頁須重新匯出才能使用新版 CC 選單。
+
+1. 在網頁播放器開啟 **CC**，將「主字幕」設為繁體中文，再將「副字幕」設為英文。沒有第二軌時會隱藏副字幕選單。
+2. 副字幕預設關閉。開啟後顯示在主字幕下方，字級為主字幕的 85%，共用樣式與位置設定。在「字幕位置」選擇「自動」、影片內的下方、中央或上方，或「影片下方（獨立字幕區）」。自動模式在手機直向（寬度不超過 600 CSS 像素）會把字幕放在影片與控制列之間，每軌預留兩行。若選擇影片內的位置，遇到空間不足的長句會暫時移至影片下方。重設外觀可恢復自動模式。
+3. 兩軌各自依時間碼顯示。把主字幕改成正在使用的副字幕時會交換兩軌。可單獨關閉副字幕，關閉主字幕則會同時關閉兩軌。
+4. 瀏覽器允許時會記住該教材的選擇。逐字稿搜尋與下載仍使用逐字稿自身的語言設定。播放器不會自動翻譯。
+
+授課前請核對說話者、重要音效、字幕時間與畫面上的教學資訊。建議使用對比清楚的底色，並在窄螢幕與全螢幕檢查兩種語言能否完整閱讀。
+
 ### 逐字稿搜尋
 
 網頁右側可切換「章節／逐字稿」。逐字稿語言與影片字幕開關獨立；即使關閉畫面字幕仍可搜尋、閱讀。使用已附加的字幕，不辨識語音或連線到外部服務。輸入文字後以不區分大小寫的純文字搜尋，顯示結果數與關鍵字標示；點擊一列跳至開始時間，保持原本播放／暫停狀態。
 
-預設「跟隨播放」會顯示當前字幕，搜尋期間暫停跟隨，也可關閉開關自行閱讀。每次顯示100列，可載入更多；播放跳至較遠時間時跟隨切換到對應批次，不一次建立全部字幕元素。固定區域內捲動，手機版也限制清單高度。沒有字幕時顯示說明。依然維持三檔案結構，標題摘要只顯示長度與章節數；頁尾及原始碼來源註記保留。
+預設「跟隨播放」會顯示當前字幕，搜尋期間暫停跟隨，也可關閉開關自行閱讀。每次顯示100列，可載入更多；播放跳至較遠時間時跟隨切換到對應批次，不一次建立全部字幕元素。固定區域內捲動，手機版也限制清單高度。沒有可用字幕時隱藏逐字稿分頁及其定位連結。依然維持三檔案結構，標題摘要只顯示長度與章節數；頁尾及原始碼來源註記保留。
 
-側欄整體高度跟隨播放器並受視窗高度限制，切換逐字稿或載入更多列不撐高页面，超出內容在清單內捲動。應用程式的字幕語言選單依目前中英文介面顯示名稱與括號代碼；繁體中文介面使用「繁體中文（台灣） (zh-TW)」與「簡體中文（中國大陸） (zh-CN)」。網頁字幕及逐字稿選單只顯示語言名稱與代碼，不顯示匯入檔名；軌道識別及專案內原始檔名資訊不變。
+側欄整體高度跟隨播放器並受視窗高度限制，切換逐字稿或載入更多列不撐高頁面，超出內容在清單內捲動。應用程式的字幕語言選單依目前中英文介面顯示名稱與括號代碼；繁體中文介面使用「繁體中文（台灣） (zh-TW)」與「簡體中文（中國大陸） (zh-CN)」。網頁字幕及逐字稿選單顯示語言名稱與代碼，同語言的多個軌道會附上序號，不顯示匯入檔名；軌道識別及專案內原始檔名資訊不變。
 
 ## English
 
+### Dual subtitles
+
+Attach at least two SRT or VTT tracks in the editor, check their timing, and export the web player again. Open **CC** to choose primary and optional secondary subtitles. Secondary subtitles start off and appear below the primary line at 85% of its size. Each track uses its own timing. The two tracks share appearance settings. In **Subtitle position**, choose Automatic, an overlay at the bottom, center or top of the video, or a separate area below the video. Automatic mode reserves two lines per selected track between the video and playback controls on portrait phones up to 600 CSS pixels wide. A cue too large to fit over the picture temporarily moves below it. Resetting appearance restores Automatic. Choosing the current secondary track as primary swaps them. Turning off the primary track clears both. The browser remembers the pair for this lesson when storage is available. Transcript search and downloads keep their own language. No automatic translation is performed.
+
 ### 閱讀與下載 / Reading and download
 
-「閱讀設定」使用小型箭頭文字按鈕，展開時箭頭向下。頁首按 Tab 可依序前往播放器、章節、逐字稿；頁面下方「鍵盤操作說明」也提供這三個入口。跳到章節或逐字稿會還原被寬螢幕隱藏的側欄並將焦點移到對應分頁。沒有字幕仍可到逐字稿區閱讀說明。
+「閱讀設定」使用小型箭頭文字按鈕，展開時箭頭向下。頁首按 Tab 可依序前往播放器、章節及可用的逐字稿。頁面下方「鍵盤操作說明」列出各區的 Accesskey。跳到章節或逐字稿會還原被寬螢幕隱藏的側欄並將焦點移到對應分頁。沒有字幕時只提供播放器與章節的定位連結。
 
 播放快捷鍵僅在影片區取得焦點時生效：Space 播放／暫停、左右鍵跳轉5秒、F 切換全螢幕；搜尋、滑桿與選單保留原生鍵盤操作，Ctrl／Alt／Command 組合鍵不觸發影片快捷鍵。章節列啟動後跳轉並播放；逐字稿列保留目前播放／暫停狀態。鍵盤說明依適用位置分組，手機直向排列。
 
-The compact Reading settings text button indicates its expanded state with an arrow. Three keyboard skip links and the links inside Keyboard help focus the player, Chapters or Transcript; sidebar destinations restore wide-screen layout. Playback shortcuts work only on the focused video area. Form controls and browser modifier shortcuts keep their normal behavior. Help groups identify where each key applies and stack on small screens.
+The compact Reading settings text button indicates its expanded state with an arrow. Skip links focus the player, Chapters or, when subtitles exist, Transcript. Keyboard help lists the available access keys. Sidebar destinations restore wide-screen layout. Playback shortcuts work only on the focused video area. Form controls and browser modifier shortcuts keep their normal behavior. Help groups identify where each key applies and stack on small screens.
 
-逐字稿區預設保留語言與搜尋；按右上角「閱讀設定」開啟單層設定浮層，包含跟隨播放、閱讀字級、行距、背景對比、重設與下載。浮層不擠壓逐字稿，可按關閉、Esc 或點外側關閉；窄螢幕內部捲動。CC 字幕外觀仍獨立設定，不改影片區版面。下載按鈕產生所選語系的**完整** HTML／UTF-8 TXT，與搜尋及100列批次無關；時間標記選填，章節依最終影片時間排序。HTML 只含安全編碼後的文字與內嵌排版，不含影片、腳本或外部資源，可離線閱讀／列印。瀏覽器不支援下載時顯示提示；不回退到執行匯入的 HTML。
+逐字稿區預設保留語言與搜尋；按右上角「閱讀設定」開啟單層設定浮層，包含跟隨播放、閱讀字級、行距、背景對比、重設與下載。浮層不擠壓逐字稿，可按關閉、Esc 或點外側關閉；窄螢幕內部捲動。CC 字幕外觀與逐字稿閱讀設定互相獨立。下載按鈕產生所選語系的**完整** HTML／UTF-8 TXT，與搜尋及100列批次無關；時間標記選填，章節依最終影片時間排序。HTML 只含安全編碼後的文字與內嵌排版，不含影片、腳本或外部資源，可離線閱讀／列印。瀏覽器不支援下載時顯示提示；不回退到執行匯入的 HTML。
 
 Playback follow pauses DOM paging/scrolling while a transcript row or its list owns keyboard focus. CC has an explicit close button, Escape focus return, and closes when keyboard focus leaves it. Tabs support arrows/Home/End; typing in form fields never triggers video shortcuts. The website/guide support skip-to-main focus and responsive navigation without replacing the established design.
 

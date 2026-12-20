@@ -216,6 +216,25 @@ public sealed class ObsScreenRecorderEngineTests : IDisposable
     }
 
     [UnixOnlyFact]
+    public async Task MonitorUsesConfirmedChannelGainsAndNeverTurnsAStaleInputIntoSilence()
+    {
+        using var output = new MemoryStream();
+        var report = Progress.Replace("\"systemPeak\":0.25",
+            "\"mixRev\":0,\"audioPackets\":48,\"micGain\":40,\"systemGain\":60," +
+            "\"micMuted\":false,\"systemMuted\":true,\"systemPeak\":0.25");
+        await using var engine = Engine("printf 'MKV-prefix'\n" + Ready + report + Stop);
+        engine.OutputStream = output;
+        await engine.StartRecordingAsync("unused", Config(), Monitor.Bounds);
+        await WaitUntilAsync(() => engine.CurrentFramesRecorded == 30);
+        var now = DateTimeOffset.UtcNow;
+        var levels = engine.ReadInputLevels(now);
+        Assert.Equal(0.0, levels.SystemAudio?.Peak);
+        Assert.Equal(0.30, levels.Microphone!.Value.Peak, 6);
+        Assert.Null(engine.ReadInputLevels(now.AddSeconds(3)).SystemAudio);
+        Assert.Null(engine.ReadInputLevels(now.AddSeconds(3)).Microphone);
+    }
+
+    [UnixOnlyFact]
     public async Task TransportInitializationDoesNotAcknowledgeRecordingWithoutNativeReady()
     {
         using var output = new MemoryStream();

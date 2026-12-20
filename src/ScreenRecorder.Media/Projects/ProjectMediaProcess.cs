@@ -12,6 +12,13 @@ public interface IProjectMediaProcess
         FileStream? boundOutput, CancellationToken ct);
 }
 
+// Each parallel job owns a separate gate, child process and set of file handles.
+public interface IProjectMediaWorkerFactory
+{
+    bool CanTryAudioToolbox => false;
+    IProjectMediaProcess CreateWorker();
+}
+
 public interface IProjectStreamingMediaProcess
 {
     Task RunStreamingAsync(ProjectMediaJob job, FileStream boundInput,
@@ -24,6 +31,21 @@ public sealed record ProjectMediaResult(byte[] Output, string Diagnostic);
 /// <summary>Closed set of validated operations, never UI-supplied command-line arguments.</summary>
 public sealed partial class ProjectMediaJob
 {
+    // Wait for every handle lease, even on cancellation. An incompatible
+    // codec must never conceal another worker's read or write failure.
+    public static async Task CompleteAllAsync(IEnumerable<Task> jobs)
+    {
+        var all = Task.WhenAll(jobs);
+        try { await all; }
+        catch (Exception ex) when (ex is ProjectRemuxIncompatibleException or InvalidDataException)
+        {
+            if (all.Exception!.InnerExceptions.Any(e =>
+                e is not (ProjectRemuxIncompatibleException or InvalidDataException)))
+                throw new IOException("A parallel export operation failed.", all.Exception);
+            throw;
+        }
+    }
+
     public const int MaximumFrameBytes = 64 * 1024 * 1024;
     public const int MaximumDiagnosticBytes = 1024 * 1024;
     public long SourcePts { get; }
@@ -75,7 +97,24 @@ public sealed partial class ProjectMediaJob
         return new(startPts, timeBase, 0, 0, (int)samples, hasAudio, endPts);
     }
 
-    private static void ValidateTimestamp(long pts, ProjectRational timeBase)
+    // Long waveform jobs may only be consumed by a bounded streaming reader.
+    // Keep ExtractPcm's 30-second allocation cap for non-streaming clients.
+    internal static ProjectMediaJob StreamWaveform(long startPts, long endPts, ProjectRational timeBase)
+    {
+        ValidateTimestamp(startPts, timeBase);
+        ValidateTimestamp(endPts, timeBase);
+        var numerator = ((BigInteger)endPts - startPts) * timeBase.Numerator * 48000;
+        var count = (numerator + timeBase.Denominator - 1) / timeBase.Denominator;
+        if (endPts <= startPts || count <= 0 || count > long.MaxValue / 4)
+            throw new ArgumentOutOfRangeException(nameof(endPts));
+        var samples = (long)count;
+        var job = new ProjectMediaJob(startPts, timeBase, 0, 0, hasAudio: true, endPts: endPts)
+            { OutputLimit = samples * 4, ExactLength = samples * 4, IsLongRunning = true };
+        job._exportArguments = job.PcmArguments(samples);
+        return job;
+    }
+
+    internal static void ValidateTimestamp(long pts, ProjectRational timeBase)
     {
         // FFmpeg filter expressions use doubles: reject PTS that could select an adjacent integer.
         if (pts is < -9_007_199_254_740_991 or > 9_007_199_254_740_991)
@@ -89,10 +128,10 @@ public sealed partial class ProjectMediaJob
             throw new ArgumentOutOfRangeException(nameof(pts));
     }
 
-    private string[] InputArguments() => [
+    private string[] InputArguments(bool seek = true) => [
         "-nostdin", "-hide_banner", "-loglevel", "error", "-copyts",
         "-protocol_whitelist", "fd,pipe",
-        ..(SourcePts >= 0 ? new[] { "-noaccurate_seek", "-seek_timestamp", "1", "-ss",
+        ..(seek && SourcePts >= 0 ? new[] { "-noaccurate_seek", "-seek_timestamp", "1", "-ss",
             ((decimal)SourcePts * TimeBase.Numerator / TimeBase.Denominator).ToString(CultureInfo.InvariantCulture) }
             : Array.Empty<string>()),
         "-i", "fd:"
@@ -100,19 +139,11 @@ public sealed partial class ProjectMediaJob
 
     internal string[] FileDescriptorArguments()
     {
+        // A short video encode may finish in half a second. Request real
+        // frame counts more often without increasing AAC worker traffic.
         if (_exportArguments is not null) return _progress is null?_exportArguments:
-            ["-progress","pipe:2","-stats_period","0.25","-nostats",.._exportArguments];
-        if (IsAudio)
-        {
-            var start = ((decimal)SourcePts * TimeBase.Numerator / TimeBase.Denominator).ToString(CultureInfo.InvariantCulture);
-            var end = ((decimal)EndPts * TimeBase.Numerator / TimeBase.Denominator).ToString(CultureInfo.InvariantCulture);
-            // Preserve the video's trim origin, including silence before late-starting audio.
-            var filter = HasAudio
-                ? $"[0:a:0]atrim=start={start}:end={end},asetpts=PTS-({start})/TB,aresample=48000:first_pts=0,apad=whole_len={AudioSampleCount},atrim=end_sample={AudioSampleCount}[a]"
-                : $"anullsrc=r=48000:cl=mono,atrim=end_sample={AudioSampleCount}[a]";
-            return [..InputArguments(), "-filter_complex", filter, "-map", "[a]", "-vn", "-sn", "-dn",
-                "-ac", "1", "-ar", "48000", "-c:a", "pcm_f32le", "-f", "f32le", "pipe:1"];
-        }
+            ["-progress","pipe:2","-stats_period",_progressFrames > 0 ? "0.1" : "0.25","-nostats",.._exportArguments];
+        if (IsAudio) return PcmArguments(AudioSampleCount);
         return [..InputArguments(), "-map", "0:v:0", "-an", "-sn", "-dn",
         "-vf", FormattableString.Invariant($"select=gte(pts\\,{SourcePts})") +
             (FrameEndPts is { } endPts ? FormattableString.Invariant($"*lt(pts\\,{endPts})") : "") +
@@ -120,5 +151,17 @@ public sealed partial class ProjectMediaJob
         "-frames:v", "1", "-fps_mode", "passthrough", "-threads", "1",
         "-c:v", "rawvideo", "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"
         ];
+    }
+
+    private string[] PcmArguments(long samples)
+    {
+        var start = ((decimal)SourcePts * TimeBase.Numerator / TimeBase.Denominator).ToString(CultureInfo.InvariantCulture);
+        var end = ((decimal)EndPts * TimeBase.Numerator / TimeBase.Denominator).ToString(CultureInfo.InvariantCulture);
+        // Preserve the video's trim origin, including silence before late-starting audio.
+        var filter = HasAudio
+            ? $"[0:a:0]atrim=start={start}:end={end},asetpts=PTS-({start})/TB,aresample=48000:first_pts=0,apad=whole_len={samples},atrim=end_sample={samples}[a]"
+            : $"anullsrc=r=48000:cl=mono,atrim=end_sample={samples}[a]";
+        return [..InputArguments(), "-filter_complex", filter, "-map", "[a]", "-vn", "-sn", "-dn",
+            "-ac", "1", "-ar", "48000", "-c:a", "pcm_f32le", "-f", "f32le", "pipe:1"];
     }
 }

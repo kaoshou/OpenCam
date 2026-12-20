@@ -27,6 +27,7 @@ public class LanguageManager : INotifyPropertyChanged
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsZhTw)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEnUs)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsJaJp)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsZhCn)));
         };
     }
 
@@ -43,6 +44,7 @@ public class LanguageManager : INotifyPropertyChanged
     }
 
     public bool IsZhTw => CurrentLanguage == AppLanguage.ZhTw;
+    public bool IsZhCn => CurrentLanguage == AppLanguage.ZhCn;
     public bool IsEnUs => CurrentLanguage == AppLanguage.EnUs;
     public bool IsJaJp => CurrentLanguage == AppLanguage.JaJp;
 
@@ -52,6 +54,7 @@ public class LanguageManager : INotifyPropertyChanged
         {
             AppLanguage.ZhTw => AppLanguage.EnUs,
             AppLanguage.EnUs => AppLanguage.JaJp,
+            AppLanguage.JaJp => AppLanguage.ZhCn,
             _ => AppLanguage.ZhTw
         };
     }

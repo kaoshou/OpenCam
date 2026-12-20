@@ -47,6 +47,7 @@ public class FoolproofUiLogicTests : IDisposable
 
     [Avalonia.Headless.XUnit.AvaloniaTheory]
     [InlineData(ScreenRecorder.Core.Localization.AppLanguage.ZhTw, "收音中")]
+    [InlineData(ScreenRecorder.Core.Localization.AppLanguage.ZhCn, "正在收音")]
     [InlineData(ScreenRecorder.Core.Localization.AppLanguage.EnUs, "Live")]
     public void DocumentationRecordingScreenshot_ShowsActiveAudioWaveforms(ScreenRecorder.Core.Localization.AppLanguage language, string live)
     {

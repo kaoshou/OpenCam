@@ -13,7 +13,7 @@ public class WebPlayerLanguageOptionsTests
             new() { EnabledLanguages = null! }, new() { EnabledLanguages = ["invalid"] } })
         {
             var result = WebPlayerLanguageOptions.Normalize(input);
-            Assert.Equal(new[] { "zh-TW", "en", "ja" }, result.EnabledLanguages);
+            Assert.Equal(new[] { "zh-TW", "zh-CN", "en", "ja" }, result.EnabledLanguages);
             Assert.Equal("auto", result.DefaultLanguage);
         }
         Assert.Equal("auto", JsonSerializer.Deserialize<UserSettings>("{}")!.WebPlayerLanguages.DefaultLanguage);

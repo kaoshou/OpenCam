@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using ScreenRecorder.Core.Localization;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -10,7 +11,7 @@ using Serilog;
 namespace ScreenRecorder.Media.Capture;
 
 /// <summary>Owns a single isolated libobs process and drains its MKV into the recorder's exclusive output.</summary>
-public sealed class ObsScreenRecorderEngine : IScreenRecorderEngine, IBoundRecordingOutput, IRecordingAudioLevelSource
+public sealed partial class ObsScreenRecorderEngine : IScreenRecorderEngine, IBoundRecordingOutput, IRecordingAudioLevelSource
 {
     private readonly string _helperPath;
     private readonly string _runtimeRoot;
@@ -23,6 +24,23 @@ public sealed class ObsScreenRecorderEngine : IScreenRecorderEngine, IBoundRecor
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private readonly object _state = new();
     private Process? _process;
+
+    public long? HelperResidentBytes
+    {
+        get
+        {
+            var process = _process;
+            if (process is null) return null;
+            // Do not refresh the Process instance used by WaitForExitAsync.
+            try
+            {
+                using var sample = Process.GetProcessById(process.Id);
+                return process.HasExited ? null : sample.WorkingSet64;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception)
+            { return null; }
+        }
+    }
     private Task? _copyTask;
     private Task? _stderrTask;
     private Task? _completionTask;
@@ -90,8 +108,20 @@ public sealed class ObsScreenRecorderEngine : IScreenRecorderEngine, IBoundRecor
         lock (_state)
         {
             if (!_running) return (null, null);
-            return (Fresh(_systemLevel, now), Fresh(_microphoneLevel, now));
+            var system = Fresh(_systemLevel, now);
+            var mic = Fresh(_microphoneLevel, now);
+            if (_mixStatus?.Mix is not { } mix) return (system, mic);
+            // libobs source callbacks supply input samples before the source fader.
+            // Use the confirmed controls only; missing data must stay unavailable.
+            return (WithGain(system, mix.System, mix.SystemMuted), WithGain(mic, mix.Mic, mix.MicMuted));
         }
+    }
+
+    private static AudioLevelSample? WithGain(AudioLevelSample? sample, int percent, bool muted)
+    {
+        if (sample is not { } level) return null;
+        var gain = muted ? 0 : percent / 100.0;
+        return new AudioLevelSample(level.Rms * gain, level.Peak * gain, level.CapturedAt);
     }
 
     private static AudioLevelSample? Fresh(AudioLevelSample? value, DateTimeOffset now) =>
@@ -164,9 +194,12 @@ public sealed class ObsScreenRecorderEngine : IScreenRecorderEngine, IBoundRecor
                     throw new CaptureStartupException("Native capture setup is unsupported; no recording bytes were written.",
                         OperatingSystem.IsWindows() ? CaptureBackend.Gdi : CaptureBackend.PlatformDefault);
                 if (_setupErrorCode is "encoder_unavailable" or "encoder_start")
-                    throw new EncoderStartupException("Native encoder setup failed; no recording bytes were written.");
+                    throw new EncoderStartupException(new LocalizationService { CurrentLanguage = config.InterfaceLanguage }["RecorderEncoderFailed"]);
             }
-            throw new IOException($"Recording helper startup failed ({_setupErrorCode ?? (error is TimeoutException ? "managed_start_timeout" : "native_failure")}; stage={_startup?.Stage ?? "unreported"}); retain any existing recording bytes.",
+            var strings = new LocalizationService { CurrentLanguage = config.InterfaceLanguage };
+            throw new IOException(strings.GetFormatted("RecorderHelperFailed",
+                _setupErrorCode ?? (error is TimeoutException ? "managed_start_timeout" : "native_failure"),
+                _startup?.Stage ?? "unreported"),
                 error is TimeoutException ? new IOException("Recording helper startup timed out.") : null);
         }
         finally { _lifecycle.Release(); }
@@ -334,6 +367,7 @@ public sealed class ObsScreenRecorderEngine : IScreenRecorderEngine, IBoundRecor
                 {
                     _systemLevel = _request!.Audio is "system" or "both" ? systemLevel : null;
                     _microphoneLevel = _request.Audio is "microphone" or "both" ? microphoneLevel : null;
+                    ObserveMix(value, frames);
                 }
                 _reportedBytes = bytes;
                 _render = ObsRenderDiagnostics.Read(value);
@@ -503,6 +537,15 @@ public sealed class ObsScreenRecorderEngine : IScreenRecorderEngine, IBoundRecor
         _ioCancellation?.Cancel();
         _ioCancellation?.Dispose();
         _ioCancellation = null;
+        if (_process is { } helper)
+        {
+            try
+            {
+                if (!helper.HasExited)
+                    Log.Warning("Recording helper {HelperId} still running at cleanup deadline.", helper.Id);
+            }
+            catch (Exception ex) { Log.Debug(ex, "Unable to confirm recording helper exit."); }
+        }
         _process?.Dispose();
         _process = null;
         if (_ownedOutput is not null)

@@ -17,6 +17,7 @@ public sealed class EditorWorkflowUiTests
     [InlineData(AppLanguage.ZhTw,1024,640,false)]
     [InlineData(AppLanguage.EnUs,1440,900,false)]
     [InlineData(AppLanguage.JaJp,1024,640,true)]
+    [InlineData(AppLanguage.ZhCn,1024,640,true)]
     public async Task ControlsStayInsidePreviewAndTextInputKeepsEditingKeys(AppLanguage language,int width,int height,bool dark)
     {
         var previous=LanguageManager.Instance.CurrentLanguage;LanguageManager.Instance.CurrentLanguage=language;

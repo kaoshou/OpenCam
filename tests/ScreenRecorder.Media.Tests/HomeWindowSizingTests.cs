@@ -32,6 +32,8 @@ public class HomeWindowSizingTests
 
     [AvaloniaTheory]
     [InlineData(AppLanguage.ZhTw)]
+    [InlineData(AppLanguage.ZhCn)]
+    [InlineData(AppLanguage.JaJp)]
     [InlineData(AppLanguage.EnUs)]
     public void DefaultHeightShowsBottomRecordingPreference(AppLanguage language)
     {

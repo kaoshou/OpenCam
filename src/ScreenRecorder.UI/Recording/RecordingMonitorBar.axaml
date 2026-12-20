@@ -22,7 +22,7 @@
       <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
     <Style Selector="Button.barAction">
-      <Setter Property="Padding" Value="7,2"/>
+      <Setter Property="Padding" Value="5,2"/>
     </Style>
     <Style Selector="ToggleButton.barIcon">
       <Setter Property="Width" Value="30"/>
@@ -62,22 +62,45 @@
         </StackPanel>
       </Button>
       <WrapPanel Name="Controls" Orientation="Horizontal">
-        <StackPanel IsVisible="{Binding RecordMicrophone}" Margin="7,0" ToolTip.Tip="{Binding MicrophoneMeterStateText}">
-          <TextBlock FontSize="10" Text="{Binding Strings[AudioMeterMicrophone]}"/>
-          <ItemsControl ItemsSource="{Binding MicrophoneWaveformBars}" Height="12" ClipToBounds="True">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Bottom"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AudioWaveformBar"><Border Width="2" Height="{Binding Height}" Background="#A78BFA"/></DataTemplate></ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
-        <StackPanel IsVisible="{Binding RecordSystemAudio}" Margin="7,0" ToolTip.Tip="{Binding SystemAudioMeterStateText}">
-          <TextBlock FontSize="10" Text="{Binding Strings[AudioMeterSystem]}"/>
-          <ItemsControl ItemsSource="{Binding SystemWaveformBars}" Height="12" ClipToBounds="True">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Bottom"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AudioWaveformBar"><Border Width="2" Height="{Binding Height}" Background="#2DD4BF"/></DataTemplate></ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
-        <Button Classes="barAction" Content="{Binding PauseResumeButtonText}" ToolTip.Tip="{Binding PauseResumeTooltipText}"
-                Command="{Binding TogglePauseResumeCommand}" IsEnabled="{Binding CanPauseOrResume}"/>
+        <ToggleButton Name="MixButton" Classes="barAction" Margin="2,0" Padding="1,0" BorderThickness="0"
+                      Background="#213550" IsEnabled="{Binding IsRecording}" AutomationProperties.Name="{Binding Strings[LivePanelHint]}"
+                      ToolTip.Tip="{Binding Strings[LivePanelHint]}">
+          <StackPanel Orientation="Horizontal" Spacing="3">
+            <StackPanel IsVisible="{Binding RecordMicrophone}" Margin="2,0">
+              <TextBlock FontSize="10" Text="{Binding Strings[AudioMeterMicrophone]}"/>
+              <Grid Height="16" MinWidth="64">
+                <ItemsControl IsVisible="{Binding MicrophoneMonitorText, Converter={x:Static StringConverters.IsNullOrEmpty}}" ItemsSource="{Binding MicrophoneWaveformBars}" Height="12" ClipToBounds="True">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Bottom"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AudioWaveformBar"><Border Width="2" Height="{Binding Height}" Background="#A78BFA"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Name="MicState" Text="{Binding MicrophoneMonitorText}" FontSize="10.5" Foreground="#FFDC8A"
+                           IsVisible="{Binding MicrophoneMonitorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+              </Grid>
+            </StackPanel>
+            <StackPanel IsVisible="{Binding RecordSystemAudio}" Margin="2,0">
+              <TextBlock FontSize="10" Text="{Binding Strings[AudioMeterSystem]}"/>
+              <Grid Height="16" MinWidth="64">
+                <ItemsControl IsVisible="{Binding SystemMonitorText, Converter={x:Static StringConverters.IsNullOrEmpty}}" ItemsSource="{Binding SystemWaveformBars}" Height="12" ClipToBounds="True">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Bottom"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AudioWaveformBar"><Border Width="2" Height="{Binding Height}" Background="#2DD4BF"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Name="SystemState" Text="{Binding SystemMonitorText}" FontSize="10.5" Foreground="#BAF4EA"
+                           IsVisible="{Binding SystemMonitorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+              </Grid>
+            </StackPanel>
+            <TextBlock Text="{Binding Strings[LivePanel]}" Margin="5,0" IsVisible="{Binding NoSelectedAudio}" FontSize="12"/>
+            <Path Data="M 1,2 L 5,6 L 9,2" Stroke="#CDDBEC" StrokeThickness="1.5" Margin="0,0,3,0" VerticalAlignment="Center"/>
+          </StackPanel>
+        </ToggleButton>
+        <Button Classes="barAction" AutomationProperties.Name="{Binding PauseResumeButtonText}" ToolTip.Tip="{Binding PauseResumeTooltipText}"
+                Command="{Binding TogglePauseResumeCommand}" IsEnabled="{Binding CanPauseOrResume}">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <TextBlock Text="{Binding PauseResumeButtonText}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+            <Border Background="#30445F" CornerRadius="4" Padding="4,1" IsVisible="{Binding IsRecordingHotkeyRegistered}">
+              <TextBlock Name="PauseKey" Text="{Binding PauseResumeHotkeyText}" Foreground="#F1F5F9" FontSize="11"/>
+            </Border>
+          </StackPanel>
+        </Button>
         <Button Name="Annotations" Classes="barAction" Margin="3,0,0,0" Content="{Binding Strings[AnnotationsPen]}" ToolTip.Tip="{Binding Strings[MonitorBarPenHint]}"
                 IsVisible="{Binding ScreenAnnotationsEnabled}" IsEnabled="{Binding CanOpenScreenAnnotations}"/>
         <ToggleButton Name="Pin" Classes="barAction barIcon" Margin="3,0"
@@ -95,7 +118,12 @@
         </ToggleButton>
       </WrapPanel>
     </WrapPanel>
-    <TextBlock Name="Alert" IsVisible="False" TextWrapping="Wrap" Foreground="#FFDC8A"/>
+    <Grid ColumnDefinitions="*,Auto" MaxWidth="460" IsVisible="{Binding #Alert.IsVisible}">
+      <TextBlock Name="Alert" IsVisible="False" TextWrapping="Wrap" Foreground="#FFDC8A" Margin="3,2"/>
+      <Button Name="InspectAudio" Grid.Column="1" IsVisible="False" Margin="5,0,0,0"
+              Content="{Binding Strings[LivePanel]}" ToolTip.Tip="{Binding Strings[LivePanelHint]}"/>
+    </Grid>
+    <recording:LiveAudioPanel Name="Mixer" IsVisible="{Binding #MixButton.IsChecked}" Width="408"/>
     <StackPanel Name="Actions" Orientation="Horizontal" IsVisible="False" Spacing="4">
       <Button Content="{Binding Strings[StopRecording]}" Command="{Binding StopRecordingCommand}" IsEnabled="{Binding CanStopRecording}"/>
       <Button Name="HideBar" Content="{Binding Strings[MonitorBarHide]}"/>

@@ -42,6 +42,8 @@ public sealed partial class MonitorLayoutProbe : Application
     {
         var vm = new MainViewModel(forScreenshot: true);
         vm.Strings.CurrentLanguage = language;
+        // Exercise the registered-key layout without installing a desktop shortcut.
+        typeof(MainViewModel).GetProperty(nameof(vm.IsRecordingHotkeyRegistered))!.SetValue(vm, true);
         vm.IsRecording = true;
         vm.ScreenAnnotationsEnabled = true;
         vm.ElapsedTimeText = "12:34:56";
@@ -87,7 +89,7 @@ public sealed partial class MonitorLayoutProbe : Application
                 bar.Present(alert);
                 await Task.Delay(160);
                 bar.UpdateLayout();
-                var expected = new List<string> { vm.PauseResumeButtonText, vm.Strings["AnnotationsPen"],
+                var expected = new List<string> { vm.PauseResumeButtonText, vm.PauseResumeHotkeyText, vm.Strings["AnnotationsPen"],
                     vm.Strings["StopRecording"], vm.Strings["MonitorBarHide"], vm.StatusBadgeText,
                     vm.ElapsedTimeText, vm.Strings["AudioMeterMicrophone"], vm.Strings["AudioMeterSystem"] };
                 if (alert != null) expected.Add(alert);
@@ -109,10 +111,18 @@ public sealed partial class MonitorLayoutProbe : Application
                     ToolTip.SetIsOpen(target, true);
                     try
                     {
-                        await Task.Delay(90);
-                        var tip = target.GetValue(ToolTipDiagnostics.ToolTipProperty) as ToolTip
-                            ?? throw new InvalidOperationException("Tooltip did not open.");
-                        var popup = TopLevel.GetTopLevel(tip) ?? throw new InvalidOperationException("Tooltip has no window.");
+                        // A native popup may attach on a later dispatcher cycle.
+                        var deadline = System.Diagnostics.Stopwatch.StartNew();
+                        ToolTip? tip;
+                        TopLevel? popup;
+                        do
+                        {
+                            await Task.Delay(30);
+                            tip = target.GetValue(ToolTipDiagnostics.ToolTipProperty) as ToolTip;
+                            popup = tip is null ? null : TopLevel.GetTopLevel(tip);
+                        } while ((popup is null || tip!.Bounds.Height <= 0) && deadline.ElapsedMilliseconds < 1000);
+                        if (tip is null || popup is null || tip.Bounds.Height <= 0)
+                            throw new InvalidOperationException($"Tooltip '{ToolTip.GetTip(target)}' did not appear for {language}, paused={paused}.");
                         if (popup.RenderScaling != scale)
                             throw new InvalidOperationException($"Tooltip '{ToolTip.GetTip(target)}' scale {popup.RenderScaling} at {tip.PointToScreen(default)}, monitor scale {scale} at {target.PointToScreen(default)}.");
                         popup.UpdateLayout();

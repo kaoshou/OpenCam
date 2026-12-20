@@ -13,6 +13,7 @@ public sealed class ProjectMp4ExportDialogTests
     [InlineData(ScreenRecorder.Core.Localization.AppLanguage.ZhTw)]
     [InlineData(ScreenRecorder.Core.Localization.AppLanguage.EnUs)]
     [InlineData(ScreenRecorder.Core.Localization.AppLanguage.JaJp)]
+    [InlineData(ScreenRecorder.Core.Localization.AppLanguage.ZhCn)]
     public void DialogUsesSelectedApplicationLanguage(ScreenRecorder.Core.Localization.AppLanguage language)
     {
         var strings = ScreenRecorder.UI.Localization.LanguageManager.Instance;

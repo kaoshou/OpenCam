@@ -55,9 +55,9 @@ public partial class MainWindow
                 return;
             }
             var healthKey = MainViewModel.MonitorHealthWarningKey(vm.StatusMessage);
-            var microphoneAlert = vm.IsMicrophoneSilenceWarningActive ? vm.Strings["MicrophoneSilenceReminderTitle"] : null;
-            var alert = vm.MonitorAlert ?? (healthKey != null ? vm.StatusMessage : microphoneAlert);
-            var alertKey = vm.MonitorAlert ?? healthKey ?? microphoneAlert;
+            var microphoneAlert = vm.SilenceAlert;
+            var alert = vm.MonitorAlert ?? vm.LiveAudioWarning ?? (healthKey != null ? vm.StatusMessage : microphoneAlert);
+            var alertKey = vm.MonitorAlert ?? vm.LiveAudioWarning ?? healthKey ?? microphoneAlert;
             if (alertKey != null && alertKey != _lastMonitorAlertKey) _monitorHidden = false;
             _lastMonitorAlertKey = alertKey;
             if (_monitorHidden) return;

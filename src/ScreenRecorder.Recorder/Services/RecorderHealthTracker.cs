@@ -149,11 +149,11 @@ public sealed class RecorderHealthTracker
         var warning = _fatalWarning ?? _progressWarning;
         if (warning is null && _audioDeviceLost)
         {
-            warning = "A selected audio device is no longer available.";
+            warning = RecorderTelemetry.AudioDeviceLostWarning;
         }
         else if (warning is null && (systemHealthy == false || microphoneHealthy == false))
         {
-            warning = "A selected audio source is not providing fresh samples.";
+            warning = RecorderTelemetry.AudioSamplesMissingWarning;
         }
 
         return new RecorderTelemetryHealth(
