@@ -481,7 +481,7 @@ test('position choice is remembered, safely migrated, and cleared by appearance 
   }
 });
 test('all four player languages have matching keys and placeholders and respect a restricted Chinese selection',()=>{
-  const catalogs=JSON.parse(runtime.split('const catalogs=')[1].split(';\n  const readPref')[0]);
+  const catalogs=JSON.parse(runtime.split('const catalogs=')[1].split(/;\r?\n  const readPref/)[0]);
   assert.deepEqual(Object.keys(catalogs),['zh-TW','zh-CN','en','ja']);
   for(const entries of Object.values(catalogs)){
     assert.deepEqual(Object.keys(entries).sort(),Object.keys(catalogs.en).sort());

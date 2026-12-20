@@ -9,6 +9,10 @@ on:
         default: false
   workflow_dispatch:
     inputs:
+      windows_revision:
+        description: Optional full SHA of a tagged release to rebuild Windows only
+        type: string
+        required: false
       release_package:
         description: Build official packages without publishing a Release
         type: boolean
@@ -19,6 +23,7 @@ permissions:
   contents: read
 jobs:
   obs-source-delivery:
+    if: inputs.windows_revision == ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -49,6 +54,21 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify the media tool source revision
+        shell: bash
+        env:
+          REQUESTED_REVISION: ${{ inputs.windows_revision || github.sha }}
+        run: |
+          [[ "$REQUESTED_REVISION" =~ ^[a-f0-9]{40}$ ]]
+          if [[ "$REQUESTED_REVISION" != "$GITHUB_SHA" ]]; then
+            git merge-base --is-ancestor "$REQUESTED_REVISION" "$GITHUB_SHA"
+            git checkout --detach "$REQUESTED_REVISION"
+            test "$(git rev-parse "refs/tags/v$(cat VERSION)^{commit}")" = "$REQUESTED_REVISION"
+          fi
+          test "$(git rev-parse HEAD)" = "$REQUESTED_REVISION"
+          echo "SOURCE_REVISION=$REQUESTED_REVISION" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -88,6 +108,25 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify Windows source and use the exact tagged player template
+        shell: bash
+        env:
+          REQUESTED_REVISION: ${{ inputs.windows_revision || github.sha }}
+        run: |
+          [[ "$REQUESTED_REVISION" =~ ^[a-f0-9]{40}$ ]]
+          if [[ "$REQUESTED_REVISION" != "$GITHUB_SHA" ]]; then
+            git merge-base --is-ancestor "$REQUESTED_REVISION" "$GITHUB_SHA"
+            git checkout --detach "$REQUESTED_REVISION"
+            test "$(git rev-parse "refs/tags/v$(cat VERSION)^{commit}")" = "$REQUESTED_REVISION"
+            # Older player catalog tests expect the exact LF-delimited template.
+            template=src/ScreenRecorder.Recorder/WebPlayer/player.html
+            git show "HEAD:$template" > "$template"
+            test "$(git hash-object --no-filters "$template")" = "$(git rev-parse "HEAD:$template")"
+          fi
+          test "$(git rev-parse HEAD)" = "$REQUESTED_REVISION"
+          echo "SOURCE_REVISION=$REQUESTED_REVISION" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -162,16 +201,16 @@ jobs:
           @"
           OpenCam $version
           SPDX-License-Identifier: AGPL-3.0-or-later
-          Corresponding source: https://github.com/kaoshou/OpenCam/tree/$env:GITHUB_SHA
+          Corresponding source: https://github.com/kaoshou/OpenCam/tree/$env:SOURCE_REVISION
           "@ | Set-Content user-test-package/SOURCE.txt -Encoding utf8
           node scripts/assemble-third-party-notices.mjs user-test-package win-x64 user-test-package/ffmpeg-notices src/ScreenRecorder.UI/obj/native-only/project.assets.json
           if ($LASTEXITCODE -ne 0) { throw 'User-test application notices failed.' }
-          node scripts/prepare-obs-user-test-package.mjs obs-results/runtime user-test-package $env:GITHUB_SHA $version --enable-user-test-only --native-only
+          node scripts/prepare-obs-user-test-package.mjs obs-results/runtime user-test-package $env:SOURCE_REVISION $version --enable-user-test-only --native-only
           if ($LASTEXITCODE -ne 0) { throw 'Explicit user-test runtime staging failed.' }
           Add-Content user-test-package/THIRD-PARTY-NOTICES.md "`n## OBS recording core`nAdditional full notices and corresponding sources: obs-runtime/licenses/SOURCE-INFO.md and obs-runtime/licenses/inventory.json."
           node scripts/render-test-instructions.mjs docs/testing/windows-obs-test.zh-TW.txt user-test-package/README-TEST.zh-TW.txt
           if ($LASTEXITCODE -ne 0) { throw 'Test instructions generation failed.' }
-          node scripts/check-release-notices.mjs user-test-package $env:GITHUB_SHA $version
+          node scripts/check-release-notices.mjs user-test-package $env:SOURCE_REVISION $version
           if ($LASTEXITCODE -ne 0) { throw 'User-test source/license verification failed.' }
           foreach ($name in @('OpenCam.exe','ffmpeg.exe','ffprobe.exe','obs-runtime/OpenCam.ObsCapture.exe')) {
             $path = Join-Path user-test-package $name
@@ -189,7 +228,7 @@ jobs:
           $env:OPENCAM_OBS_HELPER = Join-Path $env:OPENCAM_OBS_RUNTIME 'OpenCam.ObsCapture.exe'
           dotnet test tests/ScreenRecorder.Media.Tests/ScreenRecorder.Media.Tests.csproj -c Release --no-build --no-restore --filter 'FullyQualifiedName~ObsPackageDeploymentTests|FullyQualifiedName~ObsNativeAcceptanceTests|FullyQualifiedName~VideoImport|FullyQualifiedName~ProjectExportStrategyTests|FullyQualifiedName~ProjectConcatExportTests' --logger trx --results-directory obs-results/packaged-managed
           if ($LASTEXITCODE -ne 0) { throw 'Actual packaged runtime validation failed.' }
-          $name = "OpenCam_v$((Get-Content VERSION -Raw).Trim())_Windows_x64_NativeOnly_Test_$($env:GITHUB_SHA.Substring(0,7)).zip"
+          $name = "OpenCam_v$((Get-Content VERSION -Raw).Trim())_Windows_x64_NativeOnly_Test_$($env:SOURCE_REVISION.Substring(0,7)).zip"
           Compress-Archive -Path user-test-package/* -DestinationPath $name
           Get-FileHash -LiteralPath $name -Algorithm SHA256 | ConvertTo-Json | Set-Content obs-results/user-test-zip-sha256.json -Encoding utf8
       - name: Assemble verified official Windows assets
@@ -204,10 +243,10 @@ jobs:
           Copy-Item user-test-package/* installer/publish -Recurse
           Remove-Item installer/publish/OBS-TEST-INFO.json, installer/publish/README-TEST.zh-TW.txt
           Remove-Item installer/publish/obs-runtime -Recurse
-          node scripts/prepare-obs-user-test-package.mjs obs-results/runtime installer/publish $env:GITHUB_SHA $env:OPENCAM_VERSION --enable-release --native-only
+          node scripts/prepare-obs-user-test-package.mjs obs-results/runtime installer/publish $env:SOURCE_REVISION $env:OPENCAM_VERSION --enable-release --native-only
           if ($LASTEXITCODE -ne 0) { throw 'Official runtime staging failed.' }
           Copy-Item LICENSE installer/publish/LICENSE.txt
-          node scripts/check-release-notices.mjs installer/publish $env:GITHUB_SHA $env:OPENCAM_VERSION --installer
+          node scripts/check-release-notices.mjs installer/publish $env:SOURCE_REVISION $env:OPENCAM_VERSION --installer
           if ($LASTEXITCODE -ne 0) { throw 'Official notices failed.' }
           dotnet tests/ScreenRecorder.NativeOnlyProbe/bin/native-only/Release/net10.0/ScreenRecorder.NativeOnlyProbe.dll installer/publish
           if ($LASTEXITCODE -ne 0) { throw 'Official native-only policy failed.' }
@@ -257,6 +296,7 @@ jobs:
             obs-results/build/Release/win-capture.dll
             obs-results/build/Release/win-capture.pdb
   macos-package:
+    if: inputs.windows_revision == ''
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -345,6 +385,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   managed-portable:
+    if: inputs.windows_revision == ''
     strategy:
       fail-fast: false
       matrix:
