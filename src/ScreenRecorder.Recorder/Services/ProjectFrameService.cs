@@ -21,7 +21,8 @@ public sealed class ProjectFrameService(ProjectRecordingCoordinator coordinator,
     private CancellationTokenSource? _cancel;
     private bool _superseded;
     private ProjectFrameCache? _cache;
-    private Guid _cacheProject;
+    private ProjectStillIndex? _index, _hiddenIndex;
+    private bool _resetPending;
 
     public async Task<ProjectFrameReply> QueryAsync(Guid projectId, long revision, long ticks, Guid thumbnailClipId = default,
         ProjectPreviewQuality quality = ProjectPreviewQuality.P720, bool scrubbing = false)
@@ -30,14 +31,24 @@ public sealed class ProjectFrameService(ProjectRecordingCoordinator coordinator,
             coordinator.Mode is not (ProjectMode.Ready or ProjectMode.Paused))
             throw new InvalidOperationException("Preview snapshot is no longer current.");
         var snapshot = coordinator.Current;
-        var selection = ProjectStillSelection.Create(snapshot, ticks, thumbnailClipId);
+        // A different immutable snapshot can reuse a revision after reopening a
+        // project. Never carry a plan, completed result or verified source across it.
+        if (!ReferenceEquals(snapshot, _index?.Snapshot))
+        {
+            _index = new ProjectStillIndex(snapshot);
+            _hiddenIndex = null;
+            _superseded = true;
+            _resetPending = true;
+            _cancel?.Cancel();
+        }
+        var selection = _index.Select(ticks, thumbnailClipId);
         var (plan, index, frame) = selection;
         var part = plan.Clips[index];
         var pointerRequired = part.Source.Pointer is not null && plan.PointerSettings.Style != ProjectPointerStyle.Hidden;
-        var basePlan = pointerRequired ? ProjectStillSelection.Create(snapshot with {
+        var basePlan = pointerRequired ? (_hiddenIndex ??= new ProjectStillIndex(snapshot with {
             PointerSettings = snapshot.PointerSettings with { Style = ProjectPointerStyle.Hidden }
-        }, ticks, thumbnailClipId).Plan : plan;
-        var position = new ProjectPosition(ProjectClipProjection.LogicalId(snapshot, part.Clip.Id), part.Source.Id, part.Clip.InPts);
+        })).Select(ticks, thumbnailClipId).Plan : plan;
+        var position = new ProjectPosition(_index.LogicalId(part.Clip.Id), part.Source.Id, part.Clip.InPts);
         var drag = scrubbing && thumbnailClipId == Guid.Empty && quality == ProjectPreviewQuality.P360 && !pointerRequired;
         var key = (projectId, revision, ticks, thumbnailClipId, quality, drag);
         var size = ProjectPreviewFormat.Resolve(snapshot.Canvas, quality);
@@ -53,11 +64,9 @@ public sealed class ProjectFrameService(ProjectRecordingCoordinator coordinator,
             if (_key != key) { _superseded = true; _cancel!.Cancel(); }
             return new(revision, ticks, position.ClipId, null);
         }
-        if (_key.Project != projectId || _key.Revision != revision)
-        {
-            _verified.Clear();
-            _scrub.Clear();
-        }
+        // A previous worker can still hold the scrub cache while cancellation
+        // drains. Never wait for it on the polling path or clear it underneath it.
+        if (_resetPending) ResetDerivedMedia();
         // Open through the project policy even for a RAM hit. A pathname and mtime
         // alone cannot distinguish a file replaced while editing.
         ProjectMediaLease lease;
@@ -111,7 +120,6 @@ public sealed class ProjectFrameService(ProjectRecordingCoordinator coordinator,
             return Pixels(hit);
         }
         _submittedStamp = stamp;
-        if (_cacheProject != projectId) { _cache?.Dispose(); _cache = null; _cacheProject = projectId; }
         try { if (!drag || stamp is null) _cache ??= await coordinator.OpenFrameCacheAsync(projectId, default); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { Log.Debug(ex, "Frame cache unavailable; decoding without cache"); }
@@ -205,6 +213,13 @@ public sealed class ProjectFrameService(ProjectRecordingCoordinator coordinator,
         _cancel?.Dispose();
         _cancel = null;
         _running = null;
+        _index = _hiddenIndex = null;
+        ResetDerivedMedia();
+    }
+
+    private void ResetDerivedMedia()
+    {
+        _resetPending = false;
         _cache?.Dispose(); _cache = null;
         _verified.Clear();
         _scrub.Clear();
