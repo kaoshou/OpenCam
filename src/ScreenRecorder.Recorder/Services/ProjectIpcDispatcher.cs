@@ -84,7 +84,7 @@ public sealed class ProjectIpcDispatcher(ProjectRecordingCoordinator coordinator
             {
                 if (request.Offset < 0 || request.Limit is < 1 or > 100) throw new InvalidDataException("Invalid clip page.");
                 var project = coordinator.Current!;
-                var timeline = ProjectTimeline.Build(project);
+                var timeline = coordinator.TimelineOf(project);
                 return Reply(new(true, null, Snapshot(), project.Clips.Skip(request.Offset).Take(request.Limit).ToArray())
                     { TimelineClips = timeline.Clips.Skip(request.Offset).Take(request.Limit).ToArray() });
             }

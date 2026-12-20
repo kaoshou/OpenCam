@@ -22,7 +22,21 @@ public sealed partial class ProjectWorkspaceViewModel(IProjectClient client) : O
     [ObservableProperty] private string? _error;
     [ObservableProperty] private ProjectClip? _selectedClip;
     [ObservableProperty] private string _clipName = "";
-    public ObservableCollection<ProjectClip> Clips { get; } = [];
+    private sealed class ClipCollection : ObservableCollection<ProjectClip>
+    {
+        public void ReplaceAll(List<ProjectClip> loaded)
+        {
+            CheckReentrancy();
+            Items.Clear();
+            foreach (var clip in loaded) Items.Add(clip);
+            OnPropertyChanged(new(nameof(Count)));
+            OnPropertyChanged(new("Item[]"));
+            OnCollectionChanged(new(System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+        }
+    }
+
+    private readonly ClipCollection _clips = new();
+    public ObservableCollection<ProjectClip> Clips => _clips;
     public bool IsExporting => State.Export?.State == RecordingExportState.Running;
     public bool CanExport => CanEdit && State.ClipCount > 0;
     private readonly ExportTimeEstimate _estimate = new();
@@ -102,7 +116,7 @@ public sealed partial class ProjectWorkspaceViewModel(IProjectClient client) : O
         if (reply.State.ProjectId != State.ProjectId)
         {
             Bookmarks.Clear(); SelectedBookmark = null; _bookmarkRevision = 0;
-            Clips.Clear();
+            if (Clips.Count != 0) Clips.Clear();
             SelectedClip = null;
             PublishTimeline([]);
         }
@@ -352,8 +366,7 @@ public sealed partial class ProjectWorkspaceViewModel(IProjectClient client) : O
         }
         else
         {
-            Clips.Clear();
-            foreach (var clip in loaded) Clips.Add(clip);
+            _clips.ReplaceAll(loaded);
             SelectedClip = Clips.FirstOrDefault(c => c.Id == selection) ?? Clips.FirstOrDefault();
         }
         PublishTimeline(missingTiming ? [] : spans.AsReadOnly());

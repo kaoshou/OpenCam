@@ -13,7 +13,7 @@ public sealed partial class ProjectFfmpegExporter
         ProjectRenderPlan plan, BoundDirectory directory, string temporary, Guid exportId,
         Func<string, FileStream> create, HashSet<string> owned, IProgress<double> progress,
         IProjectStreamingMediaProcess streaming, List<FileStream> sources,
-        List<ProjectSourceEvidence> evidence, CancellationToken ct)
+        List<ProjectSourceEvidence> evidence, Action checkBindings, CancellationToken ct)
     {
         var totalBytes = sources.Sum(s => s.Length);
         var pcmBytes = checked(plan.AudioSampleCount * 8);
@@ -115,6 +115,7 @@ public sealed partial class ProjectFfmpegExporter
                     normalizedAudioSamples: plan.AudioSampleCount);
             foreach (var name in names.Where(n => n != temporary)) Remove(name);
             ct.ThrowIfCancellationRequested();
+            checkBindings();
             var path = directory.PublishVerified(temporary,
                 $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{exportId:N}.mp4");
             owned.Remove(temporary);

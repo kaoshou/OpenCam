@@ -1,4 +1,4 @@
-name: OpenCam Windows editor and waveform verification
+name: OpenCam Windows performance and safety
 on:
   push:
     branches: [codex/editor-perf-20261219]
@@ -29,34 +29,27 @@ jobs:
           if (!$tools) { throw 'Missing tools' }
           $tools.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           Get-CimInstance Win32_Processor | Format-Table Name,NumberOfLogicalProcessors
-      - name: Compare 600 clips and one hour of waveform data
+      - name: Compare playback, export, project open and telemetry
         shell: pwsh
         run: |
-          python scripts/export-check/fixture.py
+          python scripts/export-check/fixture3.py
           if ($LASTEXITCODE) { throw 'Missing fixture' }
-          ffmpeg -nostdin -v error -n -f lavfi -i "sine=f=733:sample_rate=48000:d=30" -c:a aac -b:a 96k short.mka
-          if ($LASTEXITCODE) { throw 'Cannot generate tone' }
-          ffmpeg -nostdin -v error -n -stream_loop 119 -i short.mka -c copy tone.mka
-          if ($LASTEXITCODE) { throw 'Cannot loop fixture' }
-          ffmpeg -nostdin -v error -n -stream_loop 1 -i lesson.mkv -c copy silent.mkv
-          if ($LASTEXITCODE) { throw 'Cannot generate source without audio' }
-          $env:OC_SOUND = (Resolve-Path tone.mka).Path
-          $env:OC_SILENT = (Resolve-Path silent.mkv).Path
-          git archive --format=zip --output=baseline.zip 32480e0cfca6d32b5b587c1b5c76d4b4e2111bc9
+          $env:OC_COURSE = (Resolve-Path course.mkv).Path
+          git archive --format=zip --output=baseline.zip 609de0ff9c515effeeab948291896d4bc488026f
           if ($LASTEXITCODE) { throw 'Missing baseline' }
           Expand-Archive baseline.zip baseline
-          Copy-Item scripts/export-check/ExactEditorScrubPixelComparison.cs tests/ScreenRecorder.Media.Tests/ -ErrorAction Stop
-          Copy-Item scripts/export-check/LongEditorScrubMeasurement.cs tests/ScreenRecorder.Media.Tests/ -ErrorAction Stop
           foreach ($root in @('baseline','.')) {
             Write-Host "Target $root"
-            $env:OC_OUT = (Resolve-Path $root).Path + "/data"
-            Copy-Item scripts/export-check/EditorCostTests.cs "$root/tests/ScreenRecorder.Media.Tests/" -ErrorAction Stop
-            dotnet test "$root/tests/ScreenRecorder.Media.Tests" -c Release -m:1 /nodeReuse:false --filter 'FullyQualifiedName~EditorStageTwoCost' --logger 'console;verbosity=detailed'
-            if ($LASTEXITCODE) { throw 'Measurement failed' }
+            $env:OC_RESULT = (Resolve-Path $root).Path + "/perf"
+            Copy-Item scripts/export-check/StageThreeCostTests.cs "$root/tests/ScreenRecorder.Media.Tests/" -ErrorAction Stop
+            dotnet test "$root/tests/ScreenRecorder.Media.Tests" -c Release -m:1 /nodeReuse:false --filter 'FullyQualifiedName~StageThreeCost' --logger 'console;verbosity=detailed'
+            if ($LASTEXITCODE) { throw 'Benchmark failed' }
+            python scripts/export-check/verify3.py $env:OC_RESULT
+            if ($LASTEXITCODE) { throw 'A/V integrity check failed' }
           }
-      - name: Check preview frames, interruption, save and recording
+      - name: Independent recording, editing, recovery and AAC tests
+        if: always()
         shell: pwsh
         run: |
-          $env:OC_LONG_SOURCE = (Resolve-Path lesson.mkv).Path
-          dotnet test tests/ScreenRecorder.Media.Tests -c Release --no-build --filter 'FullyQualifiedName~ProjectWaveform|FullyQualifiedName~ProjectStillSelection|FullyQualifiedName~ProjectRenderPlan|FullyQualifiedName~ProjectFrame_|FullyQualifiedName~ProjectScrub|FullyQualifiedName~ScrubSession|FullyQualifiedName~ProjectRecording_|FullyQualifiedName~ProjectExplicitSave|FullyQualifiedName~ProjectPreviewPresenterTests|FullyQualifiedName~ProjectIpcTests|FullyQualifiedName~ProjectPointerPreview|FullyQualifiedName~ProjectPlayback_|FullyQualifiedName~ProjectTimeline|FullyQualifiedName~ExactEditorScrubPixelComparison|FullyQualifiedName~LongEditorScrubMeasurement|FullyQualifiedName~ProjectRecordingIntegrationTests|FullyQualifiedName~FailedAttemptPaths|FullyQualifiedName~ProjectSubtitle|FullyQualifiedName~ProjectEditorInteractionTests' --logger 'console;verbosity=detailed'
+          dotnet test tests/ScreenRecorder.Media.Tests -c Release -m:1 /nodeReuse:false --filter 'FullyQualifiedName~ProjectWaveform|FullyQualifiedName~ProjectStillSelection|FullyQualifiedName~ProjectRenderPlan|FullyQualifiedName~ProjectFrame_|FullyQualifiedName~ProjectScrub|FullyQualifiedName~ScrubSession|FullyQualifiedName~ProjectRecording_|FullyQualifiedName~ProjectExplicitSave|FullyQualifiedName~ProjectPreviewPresenterTests|FullyQualifiedName~ProjectIpcTests|FullyQualifiedName~ProjectPointerPreview|FullyQualifiedName~ProjectPlayback_|FullyQualifiedName~ProjectTimeline|FullyQualifiedName~ProjectRecordingIntegrationTests|FullyQualifiedName~FailedAttemptPaths|FullyQualifiedName~ProjectSubtitle|FullyQualifiedName~ProjectEditorInteractionTests|FullyQualifiedName~StageThreePublishes|FullyQualifiedName~StageThreeVerification|FullyQualifiedName~StageThreeOnly|FullyQualifiedName~SmartJoinChecksDecodedAudioAndProtectsSources|FullyQualifiedName~PacketHashesComparePayload|FullyQualifiedName~ProjectPreviewDecoder|FullyQualifiedName~ProjectMediaStability|FullyQualifiedName~ResumeFailure|FullyQualifiedName~RecordingRecoveryTests' --logger 'console;verbosity=normal'
           if ($LASTEXITCODE) { throw 'Regression check failed' }

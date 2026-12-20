@@ -28,11 +28,13 @@ public sealed class ProjectTimeline
         {
             var flat = Build(ProjectClipProjection.Expand(project));
             var logical = new List<Segment>();
+            // Expand emits each clip's leaves contiguously, in project order.
+            var offset = 0;
             foreach (var clip in project.Clips)
             {
-                var ids = ProjectClipProjection.Leaves(clip).Select(c => c.Id).ToHashSet();
-                var spans = flat.Segments.Where(s => ids.Contains(s.Clip.Id)).ToArray();
-                var first = spans[0]; var last = spans[^1];
+                var first = flat.Segments[offset];
+                offset += clip.Parts.IsEmpty ? 1 : clip.Parts.Length;
+                var last = flat.Segments[offset - 1];
                 logical.Add(new(clip, clip.Parts.IsEmpty ? first.TimeBase : new(1, TimeSpan.TicksPerSecond),
                     first.StartTicks, last.EndTicks, first.ExactStartNumerator, first.ExactStartDenominator));
             }

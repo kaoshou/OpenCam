@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Numerics;
-using System.Security.Cryptography;
 using ScreenRecorder.Core.Projects;
 
 namespace ScreenRecorder.Media.Projects;
@@ -68,15 +67,13 @@ public sealed class ProjectPreviewDecoder(Func<IProjectStreamingMediaProcess> pr
         var startSample = Ceiling(startTicks, 48000, TimeSpan.TicksPerSecond);
         var startFrame=startTicks==0?0:checked((long)(((BigInteger)(startTicks-1)*plan.Canvas.Fps.Numerator)/frameScale+1));
         await audio.StartAsync(token);
+        var verification = new ProjectSourceVerification();
         async Task<FileStream> Open(ProjectRenderClip clip)
         {
             var stream = await openSource(clip.Clip.Id, token);
             try
             {
-                if (stream.Length != clip.Source.FileSize || !Convert.ToHexString(await SHA256.HashDataAsync(stream, token))
-                    .Equals(clip.Source.Sha256, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Preview source changed.");
-                stream.Position = 0;
+                await verification.VerifyAsync(stream, clip.Source, token);
                 return stream;
             }
             catch { await stream.DisposeAsync(); throw; }
