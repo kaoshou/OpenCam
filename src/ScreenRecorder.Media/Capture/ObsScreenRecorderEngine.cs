@@ -23,6 +23,23 @@ public sealed class ObsScreenRecorderEngine : IScreenRecorderEngine, IBoundRecor
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private readonly object _state = new();
     private Process? _process;
+
+    public long? HelperResidentBytes
+    {
+        get
+        {
+            var process = _process;
+            if (process is null) return null;
+            // Do not refresh the Process instance used by WaitForExitAsync.
+            try
+            {
+                using var sample = Process.GetProcessById(process.Id);
+                return process.HasExited ? null : sample.WorkingSet64;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception)
+            { return null; }
+        }
+    }
     private Task? _copyTask;
     private Task? _stderrTask;
     private Task? _completionTask;
@@ -503,6 +520,15 @@ public sealed class ObsScreenRecorderEngine : IScreenRecorderEngine, IBoundRecor
         _ioCancellation?.Cancel();
         _ioCancellation?.Dispose();
         _ioCancellation = null;
+        if (_process is { } helper)
+        {
+            try
+            {
+                if (!helper.HasExited)
+                    Log.Warning("Recording helper {HelperId} still running at cleanup deadline.", helper.Id);
+            }
+            catch (Exception ex) { Log.Debug(ex, "Unable to confirm recording helper exit."); }
+        }
         _process?.Dispose();
         _process = null;
         if (_ownedOutput is not null)

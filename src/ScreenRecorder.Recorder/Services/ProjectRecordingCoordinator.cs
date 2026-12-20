@@ -25,8 +25,19 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
     private RecordingSession? _session;
     private long _committedSessionElapsedTicks;
     private long _committedSessionMediaTicks;
-    private RecordingProject? _durationProject;
-    private long _retainedDurationTicks;
+    // Unsaved edits can share a revision number. Only reuse the exact immutable snapshot.
+    private sealed record TimelineEntry(RecordingProject Project, ProjectTimeline Timeline);
+    private volatile TimelineEntry? _timelineEntry;
+
+    internal ProjectTimeline TimelineOf(RecordingProject project)
+    {
+        var entry = _timelineEntry;
+        if (entry is not null && ReferenceEquals(project, entry.Project)) return entry.Timeline;
+        var timeline = ProjectTimeline.Build(project);
+        _timelineEntry = new(project, timeline);
+        return timeline;
+    }
+
     public long TotalRecordingTicks => RecordingTimes.Total;
     public long SessionRecordingTicks => RecordingTimes.Session;
     public (long Session, long Total) RecordingTimes
@@ -35,15 +46,11 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
         {
             var project = Current;
             if (project is null) return (0, 0);
-            if (!ReferenceEquals(project, _durationProject))
-            {
-                _retainedDurationTicks = ProjectTimeline.Build(project).DurationTicks;
-                _durationProject = project;
-            }
+            var retained = TimelineOf(project).DurationTicks;
             var live = Mode == ProjectMode.Recording && _session is not null && recorder.CurrentSession == _session
-                ? Math.Max(0, recorder.GetTelemetry().ElapsedTime.Ticks - _committedSessionElapsedTicks) : 0;
+                ? Math.Max(0, recorder.ElapsedRecordingTime.Ticks - _committedSessionElapsedTicks) : 0;
             return (_committedSessionMediaTicks + Math.Min(live, long.MaxValue - _committedSessionMediaTicks),
-                _retainedDurationTicks + Math.Min(live, long.MaxValue - _retainedDurationTicks));
+                retained + Math.Min(live, long.MaxValue - retained));
         }
     }
     private RecordingContentExportJob? _export;
@@ -456,7 +463,7 @@ public sealed partial class ProjectRecordingCoordinator(RecordingOrchestrator re
                 if (inserted) _history!.AcceptRecordingInsertion(committed);
                 else _history!.AcceptRecordingAppend(committed);
             });
-            _committedSessionElapsedTicks = recorder.GetTelemetry().ElapsedTime.Ticks;
+            _committedSessionElapsedTicks = recorder.ElapsedRecordingTime.Ticks;
             // Use persisted media duration for completed pieces in BOTH clocks.
             // Engine elapsed time can differ from the muxed presentation timeline.
             var current = _handle!.Current;

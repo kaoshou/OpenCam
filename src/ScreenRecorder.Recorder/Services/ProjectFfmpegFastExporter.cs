@@ -4,6 +4,7 @@ using System.Text;
 using ScreenRecorder.Core.Projects;
 using ScreenRecorder.Infrastructure.Projects;
 using ScreenRecorder.Infrastructure.Session;
+using ScreenRecorder.Infrastructure.Recovery;
 using ScreenRecorder.Media.Projects;
 using Serilog;
 
@@ -32,6 +33,21 @@ public sealed partial class ProjectFfmpegExporter
                 Volume: 1, Muted: false, FadeInTicks: 0, FadeOutTicks: 0 } ||
                 p.Source.Timing.TimeBase != new ProjectRational(1, 1000)))) return null;
         var sources = new List<FileStream>();
+        var verification = new ProjectSourceVerification();
+        var fingerprints = new List<PreviewSourceStamp?>();
+        void CheckBindings()
+        {
+            for (var i = 0; i < sources.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                // Unstamped handles were individually hashed and never shared a verification.
+                if (fingerprints[i] is not { } original) continue;
+                using var current = ProjectPathPolicy.OpenSource(owner, plan.Clips[i].Source.RelativePath);
+                if (PreviewSourceStamp.Read(sources[i]) != original || PreviewSourceStamp.Read(current) != original)
+                    throw new IOException("Original source changed during export.");
+            }
+            ct.ThrowIfCancellationRequested();
+        }
         var watch = Stopwatch.StartNew();
         try
         {
@@ -41,7 +57,7 @@ public sealed partial class ProjectFfmpegExporter
                 ct.ThrowIfCancellationRequested();
                 var source = ProjectPathPolicy.OpenSource(owner, clip.Source.RelativePath);
                 sources.Add(source);
-                await ValidateSource(source, clip.Source, ct);
+                fingerprints.Add(await verification.VerifyAsync(source, clip.Source, ct));
             }
             List<ProjectSourceEvidence> evidence;
             try
@@ -68,6 +84,7 @@ public sealed partial class ProjectFfmpegExporter
                 if (!await TryRenderCutsAsync(owner, plan, smart, directory, temporary, create, owned,
                     progress, streaming, sources, evidence, ct)) return null;
                 ct.ThrowIfCancellationRequested();
+                CheckBindings();
                 var path = directory.PublishVerified(temporary,
                     $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{exportId:N}.mp4");
                 owned.Remove(temporary);
@@ -82,6 +99,7 @@ public sealed partial class ProjectFfmpegExporter
                         streaming, sources, evidence, ct))
                     {
                         ct.ThrowIfCancellationRequested();
+                        CheckBindings();
                         var path = directory.PublishVerified(temporary,
                             $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{exportId:N}.mp4");
                         owned.Remove(temporary);
@@ -93,7 +111,7 @@ public sealed partial class ProjectFfmpegExporter
                 }
                 if (trimmed) return null; // Never remux an entire source after a cut failed.
                 return await TryNormalizedAudioExportAsync(snapshot, plan, directory, temporary, exportId,
-                    create, owned, progress, streaming, sources, evidence, ct);
+                    create, owned, progress, streaming, sources, evidence, CheckBindings, ct);
             }
             ReportPhase(progress, decision.Strategy == ProjectExportStrategy.ConvertAudioOnly
                 ? RecordingExportPhase.ConvertingAudio : RecordingExportPhase.Copying);
@@ -144,6 +162,7 @@ public sealed partial class ProjectFfmpegExporter
                 }
                 Log.Information("Project remux verification completed in {ElapsedMs}ms", watch.ElapsedMilliseconds);
                 ct.ThrowIfCancellationRequested();
+                CheckBindings();
                 var path = directory.PublishVerified(temporary, $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{exportId:N}.mp4");
                 owned.Remove(temporary);
                 progress.Report(1);
@@ -160,7 +179,7 @@ public sealed partial class ProjectFfmpegExporter
                     if (progress is ProjectExportTimingProgress timing)
                         progress = new ResumeProgress(progress, timing.LastProgress);
                     return await TryNormalizedAudioExportAsync(snapshot, plan, directory, temporary, exportId,
-                        create, owned, progress, streaming, sources, evidence, ct);
+                        create, owned, progress, streaming, sources, evidence, CheckBindings, ct);
                 }
                 return null;
             }
