@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-using System.Security.Cryptography;
 using ScreenRecorder.Core.Projects;
 using ScreenRecorder.Infrastructure.Projects;
 using ScreenRecorder.Infrastructure.Session;
@@ -157,13 +156,6 @@ public sealed partial class ProjectFfmpegExporter(IProjectMediaProcess process, 
                 catch (UnauthorizedAccessException ex) { Log.Warning(ex, "Could not remove owned export temporary {Name}", name); }
             }
         }
-    }
-
-    private static async Task ValidateSource(FileStream stream, ProjectSource source, CancellationToken ct)
-    {
-        if (stream.Length != source.FileSize || !string.Equals(Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)),
-                source.Sha256, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Original source fingerprint changed; export stopped.");
     }
 
     private static void ReportPhase(IProgress<double> progress, RecordingExportPhase phase)

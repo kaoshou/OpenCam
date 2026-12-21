@@ -353,7 +353,7 @@ public partial class ProjectConcatExportTests
         var chunk = new ProjectSmartJoin.Chunk(start, end, 0, end + start, 0, 0);
         var current = ProjectMediaJob.EncodeAacChunk(plan, chunk, native, optimize).FileDescriptorArguments();
         var original = ProjectMediaJob.EncodeAacChunk(plan, chunk, native).FileDescriptorArguments();
-        Assert.Contains("256k", current);
+        Assert.Contains("192k", current);
         Assert.Contains("-xerror", current);
         if (changed)
         {

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using ScreenRecorder.Infrastructure.Session;
 
 namespace ScreenRecorder.Core.Tests;
@@ -6,6 +8,34 @@ namespace ScreenRecorder.Core.Tests;
 public class BoundDirectoryTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("OpenCam-bound-tests-").FullName;
+
+    [DllImport("libc", EntryPoint = "lseek", SetLastError = true)]
+    private static extern long SeekNative(SafeFileHandle file, long offset, int origin);
+
+    [Fact]
+    public void OpeningParallelReadersDoesNotRewindAnInheritedDescriptor()
+    {
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux()) return;
+        File.WriteAllBytes(Path.Combine(_root, "export.tmp"), [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(_root, "other.tmp"), [1, 2, 3]);
+        using var bound = BoundDirectory.Open(_root);
+        using var first = bound.Read("export.tmp");
+        var handle = first.SafeFileHandle;
+        var open = bound.BindReaders("export.tmp", first);
+        var mismatched = bound.BindReaders("other.tmp", first);
+
+        // A child process advances the OS offset without updating FileStream.Position.
+        // Measure the descriptor directly. Getting first.SafeFileHandle again would
+        // itself reset that offset and hide the actual point of interference.
+        Assert.Equal(2L, SeekNative(handle, 2, 0));
+        using var second = open();
+        using var third = open();
+        Assert.Equal(2L, SeekNative(handle, 0, 1));
+        Assert.Equal(1, second.ReadByte());
+        Assert.Equal(1, third.ReadByte());
+        Assert.Throws<IOException>(() => mismatched());
+        Assert.Equal(2L, SeekNative(handle, 0, 1));
+    }
 
     [Fact]
     public void ParallelChecksUseIndependentOffsetsAndRejectAnotherFileOfTheSameSize()

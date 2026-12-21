@@ -94,11 +94,14 @@ public class ProjectExportStrategyTests
         Assert.Equal(ProjectExportStrategy.Render, ProjectExportPlanner.Select(plan, [Evidence(null)]).Strategy);
     }
 
-    [Fact]
-    public async Task CheckpointReadersPartitionEveryEndpointAndDrainBeforeFailure()
+    [Theory]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(24)]
+    public async Task CheckpointReadersPartitionEveryEndpointAndDrainBeforeFailure(int count)
     {
         await using var primary = File.OpenRead(typeof(ProjectExportStrategyTests).Assembly.Location);
-        var points = Enumerable.Range(0, 24).Select(i => i * 50L).ToArray();
+        var points = Enumerable.Range(0, count).Select(i => i * 50L).ToArray();
         var decoder = new CheckpointProbe();
         FileStream? extra = null;
         FileStream Open() => extra = File.OpenRead(primary.Name);
@@ -107,8 +110,8 @@ public class ProjectExportStrategyTests
         Assert.False(extra.CanRead);
         Assert.True(primary.CanRead);
         Assert.Equal(points, decoder.Reads.Select(r => r.Pts).Order().ToArray());
-        Assert.Equal(12, decoder.Reads.Count(r => r.Stream == primary));
-        Assert.Equal(12, decoder.Reads.Count(r => r.Stream == extra));
+        Assert.Equal(count / 2, decoder.Reads.Count(r => r.Stream == primary));
+        Assert.Equal(count / 2, decoder.Reads.Count(r => r.Stream == extra));
 
         var failing = new CheckpointProbe(fail: true);
         await Assert.ThrowsAsync<IOException>(() => ProjectRemuxVerifier.DecodeCheckpointsAsync(

@@ -121,14 +121,20 @@ public sealed partial class ProjectMediaJob
     private static readonly string[] Mp4ScanOptions = ["-interleaved_read", "0"];
 
     public static ProjectMediaJob InspectPackets(long sourceLength, bool stagedMp4 = false)
+        => InspectPackets(sourceLength, stagedMp4, null);
+
+    internal static ProjectMediaJob InspectPackets(long sourceLength, bool stagedMp4, int? track)
     {
+        if (track.HasValue && (!stagedMp4 || track is not (0 or 1)))
+            throw new ArgumentOutOfRangeException(nameof(track));
         if (sourceLength <= 0) throw new ArgumentOutOfRangeException(nameof(sourceLength));
         var job = new ProjectMediaJob(0, new(1, 1), 0, 0) { IsProbe = true, IsLongRunning = true,
             OutputLimit = checked(sourceLength * 32 + 1024 * 1024) };
         job._exportArguments = ["-v", "error", "-protocol_whitelist", "fd,pipe",
             ..(stagedMp4 ? Mp4ScanOptions : Array.Empty<string>()), "-i", "fd:",
+            ..(track.HasValue ? new[] { "-select_streams", track == 0 ? "0" : "1" } : Array.Empty<string>()),
             "-show_packets", "-show_streams", "-show_format", "-show_data_hash", "sha256", "-show_entries",
-            "packet=stream_index,pts,dts,duration,flags,data_hash:stream=index,codec_name,profile,codec_type,width,height,pix_fmt,time_base,r_frame_rate,sample_rate,channels,channel_layout,extradata_hash:format=start_time",
+            "packet=stream_index,pts,dts,duration,flags,data_hash:stream=index,codec_name,profile,codec_type,width,height,pix_fmt,time_base,r_frame_rate,sample_rate,channels,channel_layout,extradata_hash:format=start_time,nb_streams",
             "-of", "compact=p=1:nk=0"];
         return job;
     }

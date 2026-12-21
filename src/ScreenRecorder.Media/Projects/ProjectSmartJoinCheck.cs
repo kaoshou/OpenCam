@@ -5,14 +5,14 @@ namespace ScreenRecorder.Media.Projects;
 
 public sealed partial class ProjectMediaJob
 {
-    internal static ProjectMediaJob JoinWindow(long start, int length, bool exactClock = false)
+    internal static ProjectMediaJob JoinWindow(long start, int length, bool exactClock = false, int padding = 0)
     {
         // Decode with preroll. Round only Matroska's millisecond timestamps back
         // onto the already verified AAC grid, before sample-accurate trimming.
         var job = new ProjectMediaJob(Math.Max(0, start - 48000), new(1, 48000), 0, 0)
             { OutputLimit = length * 8L, ExactLength = length * 8L };
         var filter = exactClock ? $"asettb=1/48000,atrim=start_pts={start}:end_pts={start + length}"
-            : JoinTrim(start, start + length);
+            : JoinTrim(start, start + length, padding);
         job._exportArguments = ["-xerror", ..job.InputArguments(seek: start > 48000), "-map", "0:a:0",
             "-af", filter, "-ac", "2", "-ar", "48000", "-c:a", "pcm_f32le", "-f", "f32le", "pipe:1"];
         return job;
@@ -30,7 +30,10 @@ public static class ProjectSmartJoinCheck
         var factory = process as IProjectMediaWorkerFactory;
         var pairs = new List<(IProjectMediaProcess Input, IProjectMediaProcess Result)>
             { (process, factory?.CreateWorker() ?? process) };
-        var lanes = Math.Min(plan.Clips.Length / 3, Math.Min(3, Environment.ProcessorCount / 2 - 1));
+        // Long offset-clock recordings also have internal chunk boundaries.
+        // Spread them across independently bound readers even with few clips.
+        int checks = plan.Clips.Length * 2 + Math.Max(0, join.Chunks.Count - 1);
+        var lanes = Math.Min(Math.Min(plan.Clips.Length, checks / 4), Math.Min(3, Environment.ProcessorCount / 2 - 1));
         if (openReader != null && factory != null && lanes > 1 &&
             sources.Distinct(ReferenceEqualityComparer.Instance).Count() == sources.Count)
         {
@@ -49,7 +52,9 @@ public static class ProjectSmartJoinCheck
             IProjectMediaProcess result, FileStream reader)
         {
             ct.ThrowIfCancellationRequested();
-            var inputJob = ProjectMediaJob.JoinWindow(checked(plan.Clips[i].Clip.InPts * 48 + start), samples);
+            var absolute = plan.Clips[i].StartAudioSample + start;
+            var inputJob = ProjectMediaJob.JoinWindow(checked(plan.Clips[i].Clip.InPts * 48 + start), samples,
+                padding: join.PaddingFor(i, absolute, absolute + samples));
             var outputJob = ProjectMediaJob.JoinWindow(plan.Clips[i].StartAudioSample + start, samples,
                 exactClock: join.LeadingSamples != 0);
             async Task<ProjectMediaResult> Read(IProjectMediaProcess worker, ProjectMediaJob job, FileStream file)

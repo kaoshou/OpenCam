@@ -7,6 +7,16 @@ namespace ScreenRecorder.Core.Tests;
 public sealed class Mp4ExportOptionsTests
 {
     [Theory]
+    [InlineData(Mp4ExportQuality.Original)]
+    [InlineData(Mp4ExportQuality.Standard)]
+    [InlineData(Mp4ExportQuality.Compact)]
+    public void QualityAloneNeverResizesTheRecording(Mp4ExportQuality quality)
+    {
+        var canvas = new ProjectCanvas(1920, 1080, new(20, 1));
+        Assert.Equal(canvas, new Mp4ExportOptions(quality).OutputCanvas(canvas));
+    }
+
+    [Theory]
     [InlineData(3840, 2160, 1, 1920, 1080)]
     [InlineData(3840, 2160, 2, 1280, 720)]
     [InlineData(2160, 3840, 1, 1080, 1920)]

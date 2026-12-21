@@ -31,7 +31,8 @@ public sealed partial class ProjectFfmpegExporter
     private async Task<bool> TrySmartJoinAsync(IProjectHandle owner, ProjectRenderPlan plan, ProjectSmartJoin join,
         BoundDirectory directory, string temporary, Func<string, FileStream> create, HashSet<string> owned,
         IProgress<double> progress, IProjectStreamingMediaProcess streaming, List<FileStream> sources,
-        List<ProjectSourceEvidence> evidence, CancellationToken ct, List<FileStream>? videoSources = null)
+        List<ProjectSourceEvidence> evidence, CancellationToken ct, List<FileStream>? videoSources = null,
+        ProjectSourceVerification? verification = null)
     {
         // Video may have extra bridge files. Audio still uses the original edit
         // list, with a single continuous sample grid across each video splice.
@@ -55,8 +56,10 @@ public sealed partial class ProjectFfmpegExporter
         {
             Log.Information("Smart join candidate: {Clips} clips, {Copied} of {Total} AAC samples on original grid",
                 sources.Count, join.CopiedSamples, plan.AudioSampleCount);
+            if (join.IsOffsetAac)
+                Log.Information("Parallel software AAC for verified 21 ms recording offset; ranges={Count}", join.Chunks.Count);
             if (join.LeadingSamples > 0)
-                Log.Information("AAC alignment: {Leading} extra priming samples, MP4 skip {Skip}",
+                Log.Information("AAC alignment: {Leading} leading samples, MP4 skip {Skip}",
                     join.LeadingSamples, join.SkipSamples);
             ReportPhase(progress, RecordingExportPhase.Copying);
             var copyEnd = join.HasTail ? .08 : .45;
@@ -129,7 +132,7 @@ public sealed partial class ProjectFfmpegExporter
                 var names = join.Chunks.Select((_, i) => $"{temporary}.aac{audioParts.Count + i}").ToArray();
                 files.AddRange(names);
                 await EncodeChunksAsync(owner, plan, join, sources, names, directory, create,
-                    p => progress.Report(copyEnd + (.75 - copyEnd) * p), ct);
+                    p => progress.Report(copyEnd + (.75 - copyEnd) * p), verification ?? new ProjectSourceVerification(), ct);
                 foreach (var name in names) audioParts.Add(audioParts.Count, directory.Read(name));
             }
             ct.ThrowIfCancellationRequested();
@@ -140,43 +143,93 @@ public sealed partial class ProjectFfmpegExporter
             for (var i = 0; i < audioParts.Count; i++)
                 audio.Append($"file 'fd:'\noption fd {videoSources.Count + 4 + i}\n");
             await Manifest(audioList, audio.ToString());
-            ReportPhase(progress, RecordingExportPhase.Packaging);
-            await using (var video = directory.Read(videoList))
-            await using (var sound = directory.Read(audioList))
-            await using (var output = create(temporary))
+            async Task Package(bool retry)
             {
-                var start = join.HasTail ? .75 : copyEnd;
-                var report = new ExportFractionProgress(p => progress.Report(start + (.89 - start) * p));
-                await process.RunAsync(ProjectMediaJob.MuxSmartJoin(plan, join, limit, videoSources.Count)
-                    .WithProgress(report, totalFrames: evidence.Sum(s => s.Video.PacketCount)),
-                    [video, ..videoSources, sound, ..audioParts.Values], output, ct);
                 ct.ThrowIfCancellationRequested();
-                output.Flush(true);
+                ReportPhase(progress, RecordingExportPhase.Packaging);
+                await using (var video = directory.Read(videoList))
+                await using (var sound = directory.Read(audioList))
+                await using (var output = create(temporary))
+                {
+                    var start = join.HasTail ? .75 : copyEnd;
+                    var report = new ExportFractionProgress(p => { if (!retry) progress.Report(start + (.89 - start) * p); });
+                    await process.RunAsync(ProjectMediaJob.MuxSmartJoin(plan, join, limit, videoSources.Count)
+                        .WithProgress(report, totalFrames: evidence.Sum(s => s.Video.PacketCount)),
+                        [video, ..videoSources, sound, ..audioParts.Values], output, ct);
+                    ct.ThrowIfCancellationRequested();
+                    output.Flush(true);
+                }
+                progress.Report(.9);
+                ct.ThrowIfCancellationRequested();
             }
-            progress.Report(.9);
-            ct.ThrowIfCancellationRequested();
-            ReportPhase(progress, RecordingExportPhase.Verifying);
-            await using (var output = directory.Read(temporary))
+
+            async Task Verify()
             {
-                Task VerifyPackets(Func<FileStream>? second = null) => ProjectRemuxVerifier.VerifyAsync(process, streaming, output, evidence, true, ct,
-                    normalizedAudioSamples: plan.AudioSampleCount, join: join, openCheckpointReader: second);
-                if (Environment.ProcessorCount >= 4 && process is IProjectMediaWorkerFactory factory
-                    && factory.CreateWorker() is { } audioWorker && !ReferenceEquals(process, audioWorker))
+                ReportPhase(progress, RecordingExportPhase.Verifying);
+                await using (var output = directory.Read(temporary))
                 {
-                    // Compare splice audio while scanning packets. Neither reader
-                    // may change the other's seek position or outlive the output.
-                    await using var audioOutput = directory.ReadSame(temporary, output);
-                    await ProjectMediaJob.CompleteAllAsync([VerifyPackets(() => directory.ReadSame(temporary, output)),
-                        ProjectSmartJoinCheck.VerifyAsync(audioWorker, plan, join, sources, audioOutput, ct,
-                            () => directory.ReadSame(temporary, output))]);
+                    Task VerifyPackets(Func<FileStream>? second = null, IProjectStreamingMediaProcess? audioScan = null) => ProjectRemuxVerifier.VerifyAsync(process, streaming, output, evidence, true, ct,
+                        normalizedAudioSamples: plan.AudioSampleCount, join: join, openCheckpointReader: second, audioScan: audioScan);
+                    if (Environment.ProcessorCount >= 4 && process is IProjectMediaWorkerFactory factory
+                        && factory.CreateWorker() is { } audioWorker && !ReferenceEquals(process, audioWorker))
+                    {
+                        // Compare splice audio while scanning packets. Neither reader
+                        // may change the other's seek position or outlive the output.
+                        var openReader = directory.BindReaders(temporary, output);
+                        await using var audioOutput = openReader();
+                        var distribute = join.IsOffsetAac && join.CopiedSamples > 0 &&
+                            verification?.SlowReads != true && CanDistributeChecks(join.TotalSamples);
+                        Log.Debug("MP4 checks: distributed={Distributed}, slow source={Slow}", distribute, verification?.SlowReads);
+                        var scan = distribute ? factory.CreateWorker() as IProjectStreamingMediaProcess : null;
+                        if (ReferenceEquals(scan, process) || ReferenceEquals(scan, audioWorker)) scan = null;
+                        async Task DecodeCopies()
+                        {
+                            if (!join.IsOffsetAac || join.CopiedSamples == 0) return;
+                            await using var track = openReader();
+                            var decoder = factory.CreateWorker();
+                            if (ReferenceEquals(decoder, process) || ReferenceEquals(decoder, audioWorker) ||
+                                ReferenceEquals(decoder, scan))
+                                throw new ProjectRemuxIncompatibleException("No independent AAC verifier available.");
+                            if (distribute && factory.CreateWorker() is { } second &&
+                                !ReferenceEquals(second, decoder) && !ReferenceEquals(second, audioWorker) &&
+                                !ReferenceEquals(second, process) && !ReferenceEquals(second, scan))
+                            {
+                                await using var tail = openReader();
+                                await ProjectMediaJob.CompleteAllAsync([
+                                    ProjectMediaJob.VerifyAacHalfAsync(decoder, track, join, false, ct),
+                                    ProjectMediaJob.VerifyAacHalfAsync(second, tail, join, true, ct)]);
+                            }
+                            else await ProjectMediaJob.VerifyCopiedAacAsync(decoder, track, join, ct);
+                        }
+                        await ProjectMediaJob.CompleteAllAsync([VerifyPackets(openReader, scan),
+                            ProjectSmartJoinCheck.VerifyAsync(audioWorker, plan, join, sources, audioOutput, ct,
+                                openReader), DecodeCopies()]);
+                    }
+                    else
+                    {
+                        await VerifyPackets();
+                        await ProjectMediaJob.VerifyCopiedAacAsync(process, output, join, ct);
+                        await ProjectSmartJoinCheck.VerifyAsync(process, plan, join, sources, output, ct);
+                    }
                 }
-                else
-                {
-                    await VerifyPackets();
-                    await ProjectSmartJoinCheck.VerifyAsync(process, plan, join, sources, output, ct);
-                }
+                ct.ThrowIfCancellationRequested();
             }
-            ct.ThrowIfCancellationRequested();
+
+            await Package(false);
+            try { await Verify(); }
+            catch (InvalidDataException ex) when (join.IsOffsetAac && join.CopiedSamples > 0 &&
+                ex.Message.Contains("contradictionary STSC and STCO", StringComparison.Ordinal))
+            {
+                // An inconsistent MP4 chunk index must never be published. Rebuild
+                // only the private container once, using the still-bound inputs.
+                // Run every check again. A persistent fault takes the normal path.
+                ct.ThrowIfCancellationRequested();
+                Log.Warning("MP4 verifier reported conflicting chunk tables. Repackaging and repeating all checks.");
+                directory.DeleteOwnedFile(temporary);
+                owned.Remove(temporary);
+                await Package(true);
+                await Verify();
+            }
             Log.Information("Smart join verified: {Prefix}/{Total} samples copied", join.CopiedSamples, plan.AudioSampleCount);
             finished = true;
             return true;
@@ -201,7 +254,7 @@ public sealed partial class ProjectFfmpegExporter
 
     private async Task EncodeChunksAsync(IProjectHandle owner, ProjectRenderPlan plan, ProjectSmartJoin join,
         List<FileStream> sources, string[] names, BoundDirectory directory, Func<string, FileStream> create, Action<double> report,
-        CancellationToken ct)
+        ProjectSourceVerification verification, CancellationToken ct)
     {
         var outputs = new List<FileStream>();
         var extra = new List<FileStream>();
@@ -213,6 +266,12 @@ public sealed partial class ProjectFfmpegExporter
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
+            // Avoid serializing a long packet copy ahead of a full encode range.
+            // Give all copies one extra lane on capable systems, never one per clip.
+            bool separate = join.IsOffsetAac && join.CopiedSamples >= 60L * 48000 &&
+                !verification.SlowReads && CanDistributeChecks(join.TotalSamples) &&
+                process is IProjectMediaWorkerFactory;
+            int Lane(int i) => separate && join.Chunks[i].CopyFromMs.HasValue ? -1 : join.Chunks[i].Worker;
             // Set up all ownership before starting workers. Duplicating a file
             // descriptor can share its seek offset, so reopen and authenticate overlaps.
             for (int i = 0; i < names.Length; i++)
@@ -222,7 +281,7 @@ public sealed partial class ProjectFfmpegExporter
                 var inputs = new List<FileStream>();
                 for (var j = chunk.First; j <= chunk.Last; j++)
                 {
-                    if (handles.TryGetValue((chunk.Worker, j), out var previous))
+                    if (handles.TryGetValue((Lane(i), j), out var previous))
                     {
                         inputs.Add(previous);
                         continue;
@@ -233,7 +292,10 @@ public sealed partial class ProjectFfmpegExporter
                         var source = plan.Clips[j].Source;
                         var file = ProjectPathPolicy.OpenSource(owner, source.RelativePath);
                         extra.Add(file);
-                        try { await ValidateSource(file, source, ct); }
+                        // The same export already verified each original by SHA-256.
+                        // Reuse that proof only for an identical handle stamp and
+                        // expected hash. Unstamped or changed files require a full read.
+                        try { await verification.VerifyAsync(file, source, ct); }
                         catch (InvalidDataException ex)
                         {
                             // A changed source is never a codec fallback.
@@ -241,7 +303,7 @@ public sealed partial class ProjectFfmpegExporter
                         }
                         inputs.Add(file);
                     }
-                    handles[(chunk.Worker, j)] = inputs[^1];
+                    handles[(Lane(i), j)] = inputs[^1];
                 }
                 var index = i;
                 var update = new ExportFractionProgress(value =>
@@ -254,16 +316,18 @@ public sealed partial class ProjectFfmpegExporter
                 });
                 outputs.Add(create(names[i]));
                 var job = chunk.CopyFromMs is long startMs
-                    ? ProjectMediaJob.CopyAacPart((chunk.End - chunk.Start) / ProjectSmartJoin.Unit, inputs[0].Length, startMs)
-                    : ProjectMediaJob.EncodeAacChunk(plan, chunk, optimizeLongRanges: OperatingSystem.IsWindows());
-                var native = process is IProjectMediaWorkerFactory { CanTryAudioToolbox: true }
+                    ? ProjectMediaJob.CopyAacPart(chunk.CopyUnits, inputs[0].Length, startMs, exactClock: join.IsOffsetAac)
+                    : ProjectMediaJob.EncodeAacChunk(plan, chunk, optimizeLongRanges: join.IsOffsetAac || OperatingSystem.IsWindows(),
+                        join: join);
+                // Keep the same encoder and delay across every offset-clock range.
+                var native = !join.IsOffsetAac && process is IProjectMediaWorkerFactory { CanTryAudioToolbox: true }
                     && ProjectMediaJob.CanEncodeNativeAac(plan, chunk)
                     ? ProjectMediaJob.EncodeAacChunk(plan, chunk, audioToolbox: true) : null;
                 long samples = chunk.ReadEnd - chunk.ReadStart;
                 jobs.Add((job.WithProgress(update, totalAudioSamples: samples),
                     native?.WithProgress(update, totalAudioSamples: samples), inputs));
             }
-            var groups = Enumerable.Range(0, jobs.Count).GroupBy(i => join.Chunks[i].Worker).ToArray();
+            var groups = Enumerable.Range(0, jobs.Count).GroupBy(Lane).ToArray();
             Log.Information("Preparing {Ranges} AAC ranges on {Workers} workers, {Resumed} resumed copies",
                 jobs.Count, groups.Length, join.Chunks.Count(c => c.CopyFromMs.HasValue));
             async Task Encode(IGrouping<int, int> group)
@@ -310,6 +374,12 @@ public sealed partial class ProjectFfmpegExporter
                         }
                         await worker.RunAsync(jobs[i].Job, jobs[i].Inputs, outputs[i], stop.Token);
                         outputs[i].Flush(true);
+                        if (join.IsOffsetAac)
+                        {
+                            await using var spool = directory.ReadSame(names[i], outputs[i]);
+                            if (!await ProjectMediaJob.CheckOffsetAacAsync(worker, spool, join.Chunks[i], stop.Token))
+                                throw new ProjectRemuxIncompatibleException($"Unexpected AAC duration or delay in range {i}.");
+                        }
                     }
                 }
                 catch { stop.Cancel(); throw; }

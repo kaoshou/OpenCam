@@ -11,7 +11,7 @@ public static class ProjectRemuxVerifier
     public static async Task VerifyAsync(IProjectMediaProcess process, IProjectStreamingMediaProcess streaming,
         FileStream output, IReadOnlyList<ProjectSourceEvidence> expected, bool audioConverted, CancellationToken ct,
         long? normalizedAudioSamples = null, ProjectSmartJoin? join = null, bool verifyVideo = false,
-        Func<FileStream>? openCheckpointReader = null)
+        Func<FileStream>? openCheckpointReader = null, IProjectStreamingMediaProcess? audioScan = null)
     {
         if (expected.Count is < 1 or > 128) throw new ArgumentException("Expected source count exceeds limit.");
         if (normalizedAudioSamples is <= 0 || (normalizedAudioSamples is not null && !audioConverted))
@@ -22,6 +22,8 @@ public static class ProjectRemuxVerifier
         var videoRanges = expected.Select(e => new PacketRange(e.Video.PacketCount)).ToArray();
         var audioRanges = expected.Where(e => e.Audio is not null).Select(e => new PacketRange(e.Audio!.PacketCount)).ToArray();
         var indices = new int[2];
+        using var copies = join is { IsOffsetAac: true, CopiedSamples: > 0 }
+            ? new OffsetAudioVerifier(join, expected) : null;
         long nextAudio = -(join?.SkipSamples ?? 0);
         double outputTick = 0;
         if (verifyVideo)
@@ -53,7 +55,7 @@ public static class ProjectRemuxVerifier
             segment++;
             packets = 0;
         }
-        var actual = await ProjectPacketInspector.InspectAsync(streaming, output, ct, (index, pts, duration) =>
+        void Observe(int index, long pts, long duration)
         {
             if (index == 0 && verifyVideo) CheckTiming(pts);
             if (join is not null && index == 1)
@@ -73,12 +75,27 @@ public static class ProjectRemuxVerifier
                     verifiedHashes.Add(Convert.ToHexString(packetHash.GetHashAndReset()));
                 indices[index]++;
             }
-        }, (index, hash) =>
+        }
+        void ObserveHash(int index, string hash)
         {
+            // The inspector reports the hash before advancing this packet's clock.
+            if (index == 1) copies?.Observe(nextAudio, hash);
             if (index != 0 || !verifyVideo) return;
             if (!ProjectPacketInspector.AppendHash(packetHash, hash))
                 throw new ProjectRemuxIncompatibleException("Missing video packet hash.");
-        }, stagedMp4: true);
+        }
+        ProjectSourceEvidence actual;
+        if (audioScan != null && openCheckpointReader != null && audioConverted && join is { IsOffsetAac: true } &&
+            !ReferenceEquals(audioScan, streaming))
+        {
+            await using var other = openCheckpointReader();
+            actual = await ProjectPacketInspector.InspectTracksAsync(streaming, output, audioScan,
+                other, ct, Observe, ObserveHash);
+        }
+        else actual = await ProjectPacketInspector.InspectAsync(streaming, output, ct, Observe, ObserveHash, stagedMp4: true);
+        copies?.Complete();
+        if (copies is not null && actual.Audio?.InitializationHash != expected[0].Audio?.InitializationHash)
+            throw new ProjectRemuxIncompatibleException("AAC configuration changed while copying packets.");
         if (verifyVideo && (verifiedHashes.Count != expected.Count ||
             expected.Where((e, i) => !string.Equals(e.Video.PacketHash, verifiedHashes[i], StringComparison.OrdinalIgnoreCase)).Any()))
             throw new ProjectRemuxIncompatibleException("Copied video payload differs from source packets.");
@@ -140,6 +157,30 @@ public static class ProjectRemuxVerifier
             (long)result.Width * result.Height <= 1920 * 1080 ? openCheckpointReader : null, ct);
     }
 
+    internal sealed class OffsetAudioVerifier(ProjectSmartJoin join, IReadOnlyList<ProjectSourceEvidence> sources) : IDisposable
+    {
+        private readonly Queue<ProjectSmartJoin.Chunk> _copies = new(join.Chunks.Where(c => c.CopyFromMs.HasValue));
+        private readonly IncrementalHash _digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        public void Observe(long pts, string hash)
+        {
+            if (!_copies.TryPeek(out var span) || pts < span.Start - span.LeadingSamples) return;
+            if (pts >= span.End || !ProjectPacketInspector.AppendHash(_digest, hash))
+                throw new ProjectRemuxIncompatibleException("Missing copied AAC packet.");
+            if (span.LeadingSamples > 0 && pts + span.LeadingSamples == ProjectSmartJoin.Warmup * ProjectSmartJoin.Unit &&
+                Convert.ToHexString(_digest.GetHashAndReset()) != sources[span.First].Audio?.OffsetHeadHash)
+                throw new ProjectRemuxIncompatibleException("Copied AAC head differs from the recording.");
+            if (pts + ProjectSmartJoin.Unit != span.End) return;
+            if (Convert.ToHexString(_digest.GetHashAndReset()) != sources[span.First].Audio?.OffsetBodyHash)
+                throw new ProjectRemuxIncompatibleException("Copied AAC payload differs from the recording.");
+            _copies.Dequeue();
+        }
+        public void Complete()
+        {
+            if (_copies.Count != 0) throw new ProjectRemuxIncompatibleException("Incomplete copied AAC ranges.");
+        }
+        public void Dispose() => _digest.Dispose();
+    }
+
     internal static async Task DecodeCheckpointsAsync(IProjectMediaProcess process, FileStream output, long[] points,
         ProjectRational timeBase, Func<FileStream>? openCheckpointReader, CancellationToken ct)
     {
@@ -153,7 +194,7 @@ public static class ProjectRemuxVerifier
         }
 
         ct.ThrowIfCancellationRequested();
-        if (openCheckpointReader is null || points.Length < 8 || process is not IProjectMediaWorkerFactory factory ||
+        if (openCheckpointReader is null || points.Length < 4 || process is not IProjectMediaWorkerFactory factory ||
             factory.CreateWorker() is not { } other || ReferenceEquals(process, other))
         {
             await ReadFrames(process, output, 0, points.Length);

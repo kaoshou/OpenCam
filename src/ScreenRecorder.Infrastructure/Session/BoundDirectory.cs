@@ -123,13 +123,25 @@ public sealed class BoundDirectory : IDisposable
         return RecoverySourceFile.FromUnixHandle(new SafeFileHandle((IntPtr)fd, true));
     }
 
-    /// <summary>Independent seek position for a second reader of the same bound file.</summary>
-    public FileStream ReadSame(string name, FileStream original)
+    /// <summary>Bind before starting native reads. Keep the original open until all readers finish.</summary>
+    public Func<FileStream> BindReaders(string name, FileStream original)
+    {
+        // FileStream.SafeFileHandle synchronizes the native offset to the managed
+        // position. A spawned decoder shares that offset and advances it without
+        // updating FileStream. Never fetch the property again while it is reading.
+        var handle = original.SafeFileHandle;
+        return () => ReadMatching(name, handle);
+    }
+
+    /// <summary>Open a reader when the original is idle. For concurrent reads use BindReaders first.</summary>
+    public FileStream ReadSame(string name, FileStream original) => ReadMatching(name, original.SafeFileHandle);
+
+    private FileStream ReadMatching(string name, SafeFileHandle original)
     {
         var reader = Read(name);
         try
         {
-            if (!RecoverySourceFile.SameFile(original.SafeFileHandle, reader.SafeFileHandle))
+            if (!RecoverySourceFile.SameFile(original, reader.SafeFileHandle))
                 throw new IOException("Cannot verify identity of the staged file.");
             return reader;
         }

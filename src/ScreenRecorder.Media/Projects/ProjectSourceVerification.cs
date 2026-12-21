@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Buffers;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using ScreenRecorder.Core.Projects;
 using ScreenRecorder.Infrastructure.Recovery;
@@ -10,6 +11,14 @@ namespace ScreenRecorder.Media.Projects;
 public sealed class ProjectSourceVerification
 {
     private readonly Dictionary<Guid, (PreviewSourceStamp Stamp, string Hash)> _verified = new();
+
+    // Only lower concurrency after a substantial sustained slow read.
+    // Reuse the mandatory fingerprint pass, never benchmark the user's disk.
+    private int _slow;
+    public bool SlowReads => Volatile.Read(ref _slow) != 0;
+    internal static bool IsSlow(long bytes, TimeSpan elapsed) =>
+        bytes >= 32L * 1024 * 1024 && elapsed.TotalSeconds >= 1 &&
+        bytes / elapsed.TotalSeconds < 48 * 1024 * 1024;
 
     public async Task<PreviewSourceStamp?> VerifyAsync(FileStream file, ProjectSource source, CancellationToken ct)
     {
@@ -29,7 +38,8 @@ public sealed class ProjectSourceVerification
         }
 
         // Keep the lock out of disk I/O. Concurrent cold misses can safely verify independently.
-        var buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
+        var started = Stopwatch.GetTimestamp();
+        var buffer = ArrayPool<byte>.Shared.Rent(file.Length >= 32L * 1024 * 1024 ? 512 * 1024 : 128 * 1024);
         try
         {
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -40,6 +50,8 @@ public sealed class ProjectSourceVerification
             if (file.Position != source.FileSize || PreviewSourceStamp.Read(file) != before ||
                 !Convert.ToHexString(hash.GetHashAndReset()).Equals(source.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Original source fingerprint changed.");
+            if (IsSlow(file.Position, Stopwatch.GetElapsedTime(started)))
+                Volatile.Write(ref _slow, 1);
             file.Position = 0;
         }
         finally { ArrayPool<byte>.Shared.Return(buffer, clearArray: true); }

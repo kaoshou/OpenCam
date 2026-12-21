@@ -33,9 +33,31 @@ public static class ProjectPacketInspector
         Action<int, string>? observeHash = null, ProjectClip? range = null)
         => (await ParseCoreAsync(stream, ct, observe, observeHash, range is null ? [] : [range]))[0];
 
-    private static async Task<ProjectSourceEvidence[]> ParseCoreAsync(Stream stream, CancellationToken ct,
-        Action<int, long, long>? observe, Action<int, string>? observeHash, IReadOnlyList<ProjectClip> ranges)
+    // Only for our own two-track MP4. Track callbacks are independent; each
+    // stream has exactly one producer and retains its original packet order.
+    internal static async Task<ProjectSourceEvidence> InspectTracksAsync(
+        IProjectStreamingMediaProcess video, FileStream picture, IProjectStreamingMediaProcess audio,
+        FileStream sound, CancellationToken ct, Action<int, long, long> observe, Action<int, string> observeHash)
     {
+        async Task<ProjectStreamEvidence> Inspect(IProjectStreamingMediaProcess worker, FileStream file, int index)
+        {
+            ProjectStreamEvidence? track = null;
+            await worker.RunStreamingAsync(ProjectMediaJob.InspectPackets(file.Length, true, index), file,
+                async (stream, token) => await ParseCoreAsync(stream, token, observe, observeHash, [],
+                    index, value => track = value), ct);
+            return track ?? throw new InvalidDataException("Missing staged MP4 stream.");
+        }
+        var videoTask = Inspect(video, picture, 0);
+        var audioTask = Inspect(audio, sound, 1);
+        await ProjectMediaJob.CompleteAllAsync([videoTask, audioTask]);
+        return new(await videoTask, await audioTask);
+    }
+
+    private static async Task<ProjectSourceEvidence[]> ParseCoreAsync(Stream stream, CancellationToken ct,
+        Action<int, long, long>? observe, Action<int, string>? observeHash, IReadOnlyList<ProjectClip> ranges,
+        int? selected = null, Action<ProjectStreamEvidence>? track = null)
+    {
+        bool twoStreams = false;
         // Decode probe output once per source. The full stream owns duration
         // inference, while each retained window has independent rolling hashes.
         var packets = new Dictionary<int, PacketSummary>();
@@ -44,24 +66,41 @@ public static class ProjectPacketInspector
         double formatStart = 0;
         var line = new char[512];
         int used = 0;
-        using var reader = new StreamReader(stream, Encoding.UTF8, false, 4096, leaveOpen: true);
-        var buffer = new char[4096];
+        using var reader = new StreamReader(stream, Encoding.UTF8, false, 16384, leaveOpen: true);
+        var buffer = new char[16384];
         int count;
         try
         {
             while ((count = await reader.ReadAsync(buffer.AsMemory(), ct)) != 0)
-                for (var i = 0; i < count; i++)
+            {
+                int start = 0;
+                while (start < count)
                 {
-                    var character = buffer[i];
-                    if (character == '\n') { ReadLine(line.AsSpan(0, used)); used = 0; }
-                    else if (character != '\r')
+                    int length = buffer.AsSpan(start, count - start).IndexOf('\n');
+                    bool complete = length >= 0;
+                    if (!complete) length = count - start;
+                    if (used + length > 65536) throw new InvalidDataException("Probe line exceeded limit.");
+                    if (used == 0 && complete)
+                        ReadLine(buffer.AsSpan(start, length).TrimEnd('\r'));
+                    else
                     {
-                        if (used >= 65536) throw new InvalidDataException("Probe line exceeded limit.");
-                        if (used == line.Length) Array.Resize(ref line, used * 2);
-                        line[used++] = character;
+                        if (line.Length < used + length) Array.Resize(ref line, Math.Max(used + length, line.Length * 2));
+                        buffer.AsSpan(start, length).CopyTo(line.AsSpan(used));
+                        used += length;
+                        if (complete) { ReadLine(line.AsSpan(0, used).TrimEnd('\r')); used = 0; }
                     }
+                    start += length + 1;
                 }
-            if (used > 0) ReadLine(line.AsSpan(0, used));
+            }
+            if (used > 0) ReadLine(line.AsSpan(0, used).TrimEnd('\r'));
+            if (selected is int id)
+            {
+                if (!twoStreams || streams.Count != 1 || !streams.TryGetValue(id, out var fields) ||
+                    fields.GetValueOrDefault("codec_type") != (id == 0 ? "video" : "audio"))
+                    throw new InvalidDataException("Unexpected track layout in staged MP4.");
+                track!(Build(new(id, fields)));
+                return [];
+            }
             var videos = streams.Where(p => p.Value.GetValueOrDefault("codec_type") == "video").ToArray();
             var audios = streams.Where(p => p.Value.GetValueOrDefault("codec_type") == "audio").ToArray();
             if (videos.Length != 1 || audios.Length > 1 || streams.Count != videos.Length + audios.Length)
@@ -116,6 +155,7 @@ public static class ProjectPacketInspector
             }
             if (parts[0] == "format")
             {
+                twoStreams = values.GetValueOrDefault("nb_streams") == "2";
                 // Valid short/video-only Matroska can report N/A. That cannot certify
                 // remux timing; use the fully decoded render path, never guess zero.
                 if (values.GetValueOrDefault("start_time") is null or "N/A")
@@ -132,6 +172,8 @@ public static class ProjectPacketInspector
         void ReadPacket(ReadOnlySpan<char> text)
         {
             var packet = Packet.Parse(text, out int index, out long? duration);
+            if (selected.HasValue && selected != index)
+                throw new InvalidDataException("Unexpected packet in staged MP4 track.");
             if (!packets.TryGetValue(index, out var summary)) packets.Add(index, summary = new());
             var pts = packet.Pts;
             if (summary.ArrivalPts is { } previousPts)
@@ -206,6 +248,20 @@ public static class ProjectPacketInspector
             // Matroska rounds each 1024-sample AAC packet to milliseconds.
             // Check against the absolute grid so a dropped packet cannot be
             // hidden by an apparently plausible total track duration.
+            // Some OBS Matroska recordings start the audio at zero and truncate
+            // every timestamp. Certify this separately, never mix rounding rules.
+            if (summary.FloorTimestampAac)
+                summary.FloorTimestampAac = pts == checked(summary.Count * ProjectSmartJoin.Unit) / 48 &&
+                    duration == 21 && packet.MatchingDts && !packet.Corrupt && packet.ValidPadding;
+            // On a 21 ms offset clock the first packet straddles the picture
+            // origin. Exclude it and both splice guards. Delay the trailing
+            // guard in a fixed queue, so even long recordings need one scan.
+            if (summary.FloorTimestampAac && summary.HashComplete && summary.Count > ProjectSmartJoin.Warmup)
+            {
+                summary.Recent.Enqueue(packet.Hash);
+                if (summary.Recent.Count > ProjectSmartJoin.Warmup)
+                    summary.HashComplete = AppendHash(summary.BodyHash, summary.Recent.Dequeue());
+            }
             if (summary.RegularAac)
             {
                 var frame = summary.Count - (summary.Origin == -21 ? 1 : 0);
@@ -217,6 +273,8 @@ public static class ProjectPacketInspector
             }
             summary.Count = checked(summary.Count + 1);
             if (!AppendHash(summary.Hash, packet.Hash)) summary.HashComplete = false;
+            if (summary.FloorTimestampAac && summary.HashComplete && summary.Count == ProjectSmartJoin.Warmup + 1)
+                summary.HeadHash = Convert.ToHexString(summary.Hash.GetCurrentHash());
             if (packet.Dts is { } dts)
             {
                 if (summary.Dts is { } previous && dts <= previous) summary.Monotonic = false;
@@ -254,15 +312,20 @@ public static class ProjectPacketInspector
                     throw new ProjectRemuxIncompatibleException("Cut is not on the exact source grid.");
             }
             if (p.Count == 0) throw new InvalidDataException("Empty media stream.");
+            var aacClock = !p.InferredDuration && n == 1 && d == 1000 &&
+                fields.GetValueOrDefault("codec_name") == "aac" && fields.GetValueOrDefault("profile") == "LC" &&
+                OptionalInt("sample_rate") == 48000 && Layout() == "stereo";
             return new(fields.GetValueOrDefault("codec_name", ""), fields.GetValueOrDefault("extradata_hash", ""),
                 OptionalInt("width"), OptionalInt("height"), fields.GetValueOrDefault("pix_fmt", ""), new(n, d),
                 fields.GetValueOrDefault("r_frame_rate", ""), OptionalInt("sample_rate"), Layout(),
                 p.Count, p.First, p.End, p.Duration, p.Key, p.Monotonic)
                 { ContinuousVideo = p.Continuous && p.IncreasingPts && fields.GetValueOrDefault("codec_type") == "video",
                     InitialSkipSamples = p.InitialSkipSamples,
-                    RegularAac = p.RegularAac && !p.InferredDuration && n == 1 && d == 1000 &&
-                        fields.GetValueOrDefault("codec_name") == "aac" && fields.GetValueOrDefault("profile") == "LC" &&
-                        OptionalInt("sample_rate") == 48000 && Layout() == "stereo",
+                    RegularAac = p.RegularAac && aacClock,
+                    FloorTimestampAac = p.FloorTimestampAac && aacClock,
+                    OffsetHeadHash = p.FloorTimestampAac && aacClock && p.HashComplete ? p.HeadHash : "",
+                    OffsetBodyHash = p.FloorTimestampAac && aacClock && p.HashComplete && p.Count > 2 * ProjectSmartJoin.Warmup + 1
+                        ? Convert.ToHexString(p.BodyHash.GetHashAndReset()) : "",
                     PacketHash = p.HashComplete ? Convert.ToHexString(p.Hash.GetHashAndReset()) : "",
                     PresentationTimingHash = Convert.ToHexString(p.TimingHash.GetHashAndReset()) };
             int OptionalInt(string name) => fields.TryGetValue(name, out var value) && int.TryParse(value, out var parsed) ? parsed : 0;
@@ -349,8 +412,11 @@ public static class ProjectPacketInspector
 
     private sealed class PacketSummary : IDisposable
     {
-        public void Dispose() { Hash.Dispose(); TimingHash.Dispose(); Tail?.Dispose(); }
+        public void Dispose() { Hash.Dispose(); TimingHash.Dispose(); BodyHash.Dispose(); Tail?.Dispose(); }
+        public readonly Queue<string> Recent = new();
+        public readonly IncrementalHash BodyHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         public PacketSummary? Tail;
+        public string HeadHash = "";
         public string? LeadTiming;
         public readonly IncrementalHash Hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         public readonly IncrementalHash TimingHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -360,6 +426,7 @@ public static class ProjectPacketInspector
         public long? ArrivalPts;
         public long LastInterval;
         public bool InferredDuration, IncreasingPts = true;
+        public bool FloorTimestampAac = true;
         public bool RegularAac = true, Continuous = true;
         public bool HashComplete = true;
         public long Count, Duration;

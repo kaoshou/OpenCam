@@ -10,6 +10,9 @@ public sealed record ProjectStreamEvidence(string Codec, string InitializationHa
     long PacketCount, long FirstPts, long EndPts, long MaximumDuration, bool StartsWithKeyframe, bool MonotonicDts)
 {
     public bool ContinuousVideo { get; init; }
+    public bool FloorTimestampAac { get; init; }
+    public string OffsetHeadHash { get; init; } = "";
+    public string OffsetBodyHash { get; init; } = "";
     public bool RegularAac { get; init; }
     public int InitialSkipSamples { get; init; }
     public string PacketHash { get; init; } = "";

@@ -12,6 +12,17 @@ namespace ScreenRecorder.Recorder.Services;
 
 public sealed partial class ProjectFfmpegExporter
 {
+    internal static bool CanDistributeChecks(int cores, long samples, long available, long load, long threshold) =>
+        cores >= 8 && samples is >= 10L * 60 * 48000 and <= 4L * 3600 * 48000 &&
+        available >= 4L * 1024 * 1024 * 1024 && (threshold <= 0 || threshold - load >= 768L * 1024 * 1024);
+
+    private static bool CanDistributeChecks(long samples)
+    {
+        var memory = GC.GetGCMemoryInfo();
+        return CanDistributeChecks(Environment.ProcessorCount, samples, memory.TotalAvailableMemoryBytes,
+            memory.MemoryLoadBytes, memory.HighMemoryLoadThresholdBytes);
+    }
+
     internal static int AudioWorkerLimit(bool windows, int cores, long samples)
     {
         // The Windows software AAC encoder processes one range per core. Only
@@ -23,10 +34,10 @@ public sealed partial class ProjectFfmpegExporter
     }
 
     internal static async Task<PreviewSourceStamp?[]> VerifyTimelineSourcesAsync(ProjectRenderPlan plan,
-        IReadOnlyList<FileStream> sources, CancellationToken ct)
+        IReadOnlyList<FileStream> sources, CancellationToken ct, ProjectSourceVerification? verification = null)
     {
         ct.ThrowIfCancellationRequested();
-        var verification = new ProjectSourceVerification();
+        verification ??= new ProjectSourceVerification();
         var stamps = new PreviewSourceStamp?[sources.Count];
         // Limit disk concurrency to two readers. Keep all cuts of a source on
         // one worker so only the first encounters a cold fingerprint cache.
@@ -83,11 +94,16 @@ public sealed partial class ProjectFfmpegExporter
                 var source = ProjectPathPolicy.OpenSource(owner, clip.Source.RelativePath);
                 sources.Add(source);
             }
-            fingerprints = await VerifyTimelineSourcesAsync(plan, sources, ct);
+            var verification = new ProjectSourceVerification();
+            bool pipeline = !trimmed && Environment.ProcessorCount >= 6 && sources.Count >= 2 &&
+                process is IProjectMediaWorkerFactory && plan.AudioSampleCount >= 60L * 48000;
+            fingerprints = pipeline ? new PreviewSourceStamp?[sources.Count] :
+                await VerifyTimelineSourcesAsync(plan, sources, ct, verification);
             List<ProjectSourceEvidence> evidence;
             try
             {
-                evidence = await InspectTimelineAsync(streaming, plan, sources, trimmed, ct);
+                evidence = await InspectTimelineAsync(streaming, plan, sources, trimmed, ct,
+                    pipeline ? verification : null, fingerprints);
             }
             catch (ProjectRemuxIncompatibleException ex)
             {
@@ -102,6 +118,7 @@ public sealed partial class ProjectFfmpegExporter
             var directAudio = decision.Strategy == ProjectExportStrategy.ConcatCopy && evidence[0].Audio is not null;
             var workers = process is IProjectMediaWorkerFactory
                 ? AudioWorkerLimit(OperatingSystem.IsWindows(), Environment.ProcessorCount, plan.AudioSampleCount) : 1;
+            if (verification.SlowReads) workers = Math.Min(workers, 2);
             var smart = ProjectSmartJoin.TryPlan(plan, evidence, workers);
             if (decision.Strategy == ProjectExportStrategy.SmartRender)
             {
@@ -121,7 +138,7 @@ public sealed partial class ProjectFfmpegExporter
                 if (smart is { } join)
                 {
                     if (await TrySmartJoinAsync(owner, plan, join, directory, temporary, create, owned, progress,
-                        streaming, sources, evidence, ct))
+                        streaming, sources, evidence, ct, verification: verification))
                     {
                         ct.ThrowIfCancellationRequested();
                         CheckBindings();
