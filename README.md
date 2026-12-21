@@ -114,7 +114,7 @@ Linux Beta 使用 OBS／libobs 與 CPU 編碼。X11 提供教鞭、螢幕註記�
 4. 完成後停止錄影，可自動輸出 MP4，或稍後透過「輸出…」選擇 MP4、GIF、網頁播放器。
 5. 若只需要其中一段，在片段清單或時間軸按右鍵，移至「匯出片段…」再選擇格式。
 
-儲存專案與輸出影片是不同操作。請保留整個專案資料夾（包含錄影片段、字幕及重點資料），不要只搬移 `project.opencam`。有字幕的專案使用格式 4，v0.3.3 及以前無法開啟；字幕不燒入 MP4／GIF，也不會自動調整時間。
+儲存專案與輸出影片是不同操作。請保留整個專案資料夾（包含錄影片段、字幕及重點資料），不要只搬移 `project.opencam`。字幕可在預覽和網頁播放器中顯示，不會直接加到 MP4 或 GIF 畫面上。剪輯後請確認字幕時間是否仍與影片同步。
 
 網頁輸出包含 `index.html`、`media.mp4` 與 `opencam-player.js`，請一起搬移或上傳。GIF 沒有音訊；長影片或原始解析度需要較多轉換時間與暫存磁碟空間。相容完整片段可快速輸出，裁剪與效果等操作可能需要重新轉檔。
 
@@ -149,7 +149,7 @@ oCam、EverCam 名稱及相關商標屬各自權利人所有；此處僅作使�
 [![監看列的音量與音源控制](docs/images/preview_live_audio_zhtw.png)](docs/images/preview_live_audio_zhtw.png)
 [![偏好設定](docs/images/preview_settings_zhtw.png)](docs/images/preview_settings_zhtw.png)
 [![錄製內容編輯器](docs/images/preview_editor_zhtw.png)](docs/images/preview_editor_zhtw.png)
-[![多語字幕管理](docs/images/preview_subtitles_zhtw.png)](docs/images/preview_subtitles_zhtw.png)
+[![網頁播放器的主字幕、副字幕與位置設定](docs/images/preview_subtitles_zhtw.png)](docs/images/preview_subtitles_zhtw.png)
 [![網頁播放器在影片下方顯示中英雙字幕，右側可搜尋逐字稿](docs/images/preview_player_zhtw.png)](docs/images/preview_player_zhtw.png)
 
 ## 授權
@@ -272,7 +272,7 @@ Linux Beta uses OBS/libobs and CPU encoding. X11 offers teaching pointers, annot
 4. Stop to export MP4 automatically, or use Export… later for MP4, GIF or Web player.
 5. To export one clip, right-click it in the clip list or timeline and hover Export clip… to choose a format.
 
-Saving a project does not export a video. Keep the entire project folder, including recordings, subtitles and bookmarks, rather than moving only `project.opencam`. Captioned projects use format 4, incompatible with v0.3.3 and earlier. Captions are not burned into MP4/GIF or automatically retimed.
+Saving a project does not export a video. Keep the entire project folder, including recordings, subtitles and bookmarks, rather than moving only `project.opencam`. Subtitles appear in the preview and web player. MP4 and GIF exports do not include them in the picture. Check subtitle timing after editing.
 
 Web exports contain `index.html`, `media.mp4` and `opencam-player.js`; move or upload them together. GIF has no audio, and long videos or original-resolution exports require more time and temporary disk space. Compatible complete clips can use fast export, while trims and effects may require rendering.
 
@@ -303,7 +303,7 @@ The recording, audio, settings, editor and player screenshots show OpenCam v1.5.
 [![Monitor bar audio controls](docs/images/preview_live_audio_enus.png)](docs/images/preview_live_audio_enus.png)
 [![Preferences](docs/images/preview_settings_enus.png)](docs/images/preview_settings_enus.png)
 [![Recording editor](docs/images/preview_editor_enus.png)](docs/images/preview_editor_enus.png)
-[![Multilingual subtitle manager](docs/images/preview_subtitles_enus.png)](docs/images/preview_subtitles_enus.png)
+[![Web player settings for primary and secondary subtitles and their position](docs/images/preview_subtitles_enus.png)](docs/images/preview_subtitles_enus.png)
 [![Web player with English and Traditional Chinese captions below the video and a searchable transcript](docs/images/preview_player_enus.png)](docs/images/preview_player_enus.png)
 
 ### License

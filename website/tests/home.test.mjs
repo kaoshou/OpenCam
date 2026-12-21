@@ -22,8 +22,11 @@ test('localized homepages include genuine previews, guide, and current download'
       assert.match(html, new RegExp(`preview_settings_${suffix}\\.png`));
       assert.match(html, new RegExp(`preview_editor_${suffix}\\.png`));
       assert.match(html, new RegExp(`preview_subtitles_${suffix}\\.png`));
-      assert.match(html, /逐字稿搜尋|Transcript search/);
-      assert.match(html, /格式4|format4/);
+      assert.match(html, /逐字稿搜尋|search the transcript/i);
+      assert.match(html, /副字幕|secondary subtitles/i);
+      assert.match(html, /影片下方|below the video/i);
+      const guide = await readFile(join(out, lang, 'guide', 'index.html'), 'utf8');
+      assert.doesNotMatch(html + guide, /(?:格式|format|schema)\s*(?:為第\s*|version\s*)?\d+/i);
       assert.match(html, /id="editing"/);
       assert.match(html, /<img[^>]+alt="[^"]+"/);
       assert.match(html, new RegExp(`/OpenCam/${lang}/guide/`));

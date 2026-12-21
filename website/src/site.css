@@ -66,6 +66,8 @@ a { color: inherit; }
 .screenshot-section, .platform-section { background: white; }
 .screenshot-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; gap: 24px; }
 .platform-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+@media (min-width: 901px) { #subtitles .screenshot-grid { grid-template-columns: minmax(0, 1fr) minmax(260px, 0.39fr); } }
+#subtitles .screenshot-card:last-child { max-width: 360px; }
 .screenshot-card { margin: 0; padding: 15px; max-width: 872px; border: 1px solid #dce9df; border-radius: 19px; background: #f6f9f6; box-shadow: 0 10px 30px #102c1c0b; }
 .screenshot-card.settings-card { max-width: 682px; }
 .editor-card { max-width: none; padding: clamp(8px, 1.5vw, 20px); }

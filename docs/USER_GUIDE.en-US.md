@@ -55,7 +55,11 @@ oCam, EverCam and their trademarks belong to their respective owners. References
 
 ## Web player: reading preferences and transcript downloads
 
-The exported player keeps its existing layout and CC appearance controls. Transcript initially shows language and search; use **Reading settings** at the top right to open an overlay for follow playback, 100–200% reading text, spacing, dark contrast/warm backgrounds, reset and full transcript downloads. The overlay does not shrink the transcript; close it with its close button, Escape or an outside click. On phones and tablets its contents scroll within the viewport. It starts closed on every page load. These settings affect only the reading list, not video or source captions. Preferences are remembered when browser storage is available and can be reset.
+Open **CC → Subtitle position** to place subtitles inside the video or below it. With two or more tracks, you can choose primary and secondary subtitles. The secondary subtitles appear in smaller text beneath the primary subtitles.
+
+If you still need to open the project in OpenCam v0.3.3 or earlier, back up the entire project folder before adding subtitles.
+
+Transcript initially shows language and search; use **Reading settings** at the top right to open an overlay for follow playback, 100–200% reading text, spacing, dark contrast/warm backgrounds, reset and full transcript downloads. The overlay does not shrink the transcript; close it with its close button, Escape or an outside click. On phones and tablets its contents scroll within the viewport. It starts closed on every page load. These settings affect only the reading list, not video or source captions. Preferences are remembered when browser storage is available and can be reset.
 
 Download the complete selected language as a self-contained HTML reading document or UTF-8 TXT. Search filters and the currently loaded rows do not limit downloads. Timestamps are optional and off by default. HTML includes chapter headings, paragraphs and a language attribute, supports browser zoom/printing, and opens offline without the video. Downloads are disabled when no captions are attached. Check the audience before sharing transcripts containing private information.
 
@@ -87,7 +91,7 @@ This release removes the countdown and its setting. Old countdown preferences ar
 
 While recording, choose **Add bookmark** or use Ctrl+Shift+M, configurable in Settings. Windows and macOS register the bookmark shortcut globally. Registration failures are reported; the button remains available. macOS start/stop and pause/resume shortcuts are foreground-only. If a shortcut does not respond, check for conflicts with other applications or use the button.
 
-The editor's **Bookmarks** menu provides a scrollable list with seek, rename and delete; purple timeline flags follow retained source content. Bookmarks save automatically to `opencam-bookmarks.json` inside the project, without rewriting video, upgrading the manifest or adding Web chapters. Rename/delete are outside clip Undo/Redo. Trimmed locations hide their flags and reappear when clips are restored; — means unresolved or trimmed. Keep the entire project folder. Older versions do not offer bookmark operations.
+The editor's **Bookmarks** menu provides a scrollable list with seek, rename and delete; purple timeline flags follow retained source content. OpenCam saves bookmarks in your project without changing the original video or creating web chapters. Rename/delete are outside clip Undo/Redo. Trimmed locations hide their flags and reappear when clips are restored; — means unresolved or trimmed. Keep the entire project folder. Older versions do not offer bookmark operations.
 
 ### Volume controls and mixed trial playback
 
@@ -147,7 +151,7 @@ The recording, audio, settings, editor and player screenshots show OpenCam v1.5.
 [![Recording home](images/preview_main_enus.png)](images/preview_main_enus.png)
 [![Preferences](images/preview_settings_enus.png)](images/preview_settings_enus.png)
 [![Recording editor](images/preview_editor_enus.png)](images/preview_editor_enus.png)
-[![Multilingual subtitle manager](images/preview_subtitles_enus.png)](images/preview_subtitles_enus.png)
+[![Web player settings for primary and secondary subtitles and their position](images/preview_subtitles_enus.png)](images/preview_subtitles_enus.png)
 [![Web player with English and Traditional Chinese captions below the video and a searchable transcript](images/preview_player_enus.png)](images/preview_player_enus.png)
 
 ## Add Video
@@ -286,7 +290,7 @@ New recordings no longer create pointer tracks. The stick is baked into the vide
 
 The editor's post-production pointer button has been removed. Select a teaching pointer on the main recording window for new footage. Existing projects still retain and read their saved pointer settings; source video and tracks are not deleted.
 
-Back up or move the whole project folder, including its `pointers` tracks. Missing or damaged tracks fall back to original video/audio for preview with a warning. Export does not silently ignore damaged pointers: restore a complete backup or use an earlier version supporting editable pointers first. These legacy projects require schema 5; do not open them with software lacking that schema.
+Back up or move the whole project folder, including its `pointers` tracks. Missing or damaged tracks fall back to original video/audio for preview with a warning. Export does not silently ignore damaged pointers: restore a complete backup or use an earlier version supporting editable pointers first.
 
 ### System Audio and Microphone
 
