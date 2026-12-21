@@ -13,6 +13,30 @@ public class BoundDirectoryTests : IDisposable
     private static extern long SeekNative(SafeFileHandle file, long offset, int origin);
 
     [Fact]
+    public void PrivateSpoolCanBeCheckedReadOnlyWithoutReleasingItsExclusiveWriter()
+    {
+        using var bound = BoundDirectory.Open(_root);
+        using var writer = bound.CreateNew("part.aac");
+        writer.Write([7, 8, 9]);
+        writer.Flush(true);
+        using (var reader = bound.ReadIdleSpool("part.aac", writer))
+        {
+            Assert.True(reader.CanRead);
+            Assert.False(reader.CanWrite);
+            Assert.Equal(7, reader.ReadByte());
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.Throws<IOException>(() => File.OpenRead(writer.Name));
+                Assert.Throws<IOException>(() => bound.ReadIdleSpool("other.aac", writer));
+                Assert.Throws<UnauthorizedAccessException>(() => RandomAccess.Write(reader.SafeFileHandle, new byte[] { 1 }, 0));
+            }
+        }
+        writer.Position = 0;
+        Assert.Equal(7, writer.ReadByte());
+        Assert.True(writer.CanWrite);
+    }
+
+    [Fact]
     public void OpeningParallelReadersDoesNotRewindAnInheritedDescriptor()
     {
         if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux()) return;

@@ -345,7 +345,7 @@ public sealed partial class ProjectFfmpegExporter
                             {
                                 await worker.RunAsync(native, jobs[i].Inputs, outputs[i], stop.Token);
                                 outputs[i].Flush(true);
-                                await using var spool = directory.ReadSame(names[i], outputs[i]);
+                                await using var spool = directory.ReadIdleSpool(names[i], outputs[i]);
                                 accepted = await ProjectMediaJob.CheckNativeAacAsync(worker, spool, join.Chunks[i], stop.Token);
                             }
                             catch (InvalidDataException ex) when (
@@ -376,7 +376,7 @@ public sealed partial class ProjectFfmpegExporter
                         outputs[i].Flush(true);
                         if (join.IsOffsetAac)
                         {
-                            await using var spool = directory.ReadSame(names[i], outputs[i]);
+                            await using var spool = directory.ReadIdleSpool(names[i], outputs[i]);
                             if (!await ProjectMediaJob.CheckOffsetAacAsync(worker, spool, join.Chunks[i], stop.Token))
                                 throw new ProjectRemuxIncompatibleException($"Unexpected AAC duration or delay in range {i}.");
                         }

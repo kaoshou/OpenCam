@@ -136,6 +136,38 @@ public sealed class BoundDirectory : IDisposable
     /// <summary>Open a reader when the original is idle. For concurrent reads use BindReaders first.</summary>
     public FileStream ReadSame(string name, FileStream original) => ReadMatching(name, original.SafeFileHandle);
 
+    /// <summary>Read a flushed private output while its writer is idle. Dispose
+    /// the reader before using the writer again. Not for parallel readers.</summary>
+    public FileStream ReadIdleSpool(string name, FileStream writer)
+    {
+        Leaf(name);
+        if (!OperatingSystem.IsWindows()) return ReadSame(name, writer);
+
+        // CreateNew uses FileShare.None. Reopening the path would violate our
+        // own lock. Duplicate just read access, keeping the exclusive file pinned.
+        // The duplicate shares the native cursor, so only use it between jobs.
+        if (!writer.CanWrite || !writer.CanRead ||
+            !string.Equals(writer.Name, Path.Combine(PathName, name), StringComparison.Ordinal))
+            throw new IOException("Expected the bound private output.");
+        writer.Flush();
+        var original = writer.SafeFileHandle;
+        if (!GetFileInformationByHandle(original, out var info) ||
+            (info.Attributes & (0x400u | 0x10u)) != 0 || info.Links != 1)
+            throw new IOException("Cannot verify the private output.");
+        const uint fileGenericRead = 0x120089;
+        var current = GetCurrentProcess();
+        if (!DuplicateHandle(current, original, current, out var handle, fileGenericRead, false, 0))
+            throw new IOException("Cannot duplicate the private output for validation.",
+                new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
+        try
+        {
+            var reader = new FileStream(handle, FileAccess.Read);
+            reader.Position = 0;
+            return reader;
+        }
+        catch { handle.Dispose(); throw; }
+    }
+
     private FileStream ReadMatching(string name, SafeFileHandle original)
     {
         var reader = Read(name);
@@ -321,6 +353,10 @@ public sealed class BoundDirectory : IDisposable
     [DllImport("libc", EntryPoint = "fcntl", SetLastError = true)]
     private static extern int FcntlMacArm64(SafeFileHandle handle, int command,
         IntPtr a, IntPtr b, IntPtr c, IntPtr d, IntPtr e, IntPtr f, [Out] byte[] path);
+    [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DuplicateHandle(IntPtr process, SafeFileHandle source, IntPtr target,
+        out SafeFileHandle duplicate, uint access, bool inherit, uint options);
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
     [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
