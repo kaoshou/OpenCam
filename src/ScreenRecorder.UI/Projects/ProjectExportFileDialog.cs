@@ -19,8 +19,7 @@ internal static class ProjectExportFileDialog
     public static Task<string?> ChooseAsync(Window owner, ProjectExportTarget target, ProjectExportFormat format)
     {
         var extension = format == ProjectExportFormat.Gif ? "gif" : "mp4";
-        var clip = target.ClipId is Guid id ? $"_{id:N}" : "";
-        return ChooseForWindowAsync(owner, target.Name + clip, extension);
+        return ChooseForWindowAsync(owner, target.Name, extension, target.ClipId);
     }
     public static async Task<string?> ChooseWebParentAsync(Window owner)
     {
@@ -33,19 +32,19 @@ internal static class ProjectExportFileDialog
     }
     public static Task<string?> ChooseAsync(Window owner, string name) => ChooseForWindowAsync(owner, name, "mp4");
 
-    private static Task<string?> ChooseForWindowAsync(Window owner, string name, string extension) =>
+    private static Task<string?> ChooseForWindowAsync(Window owner, string name, string extension, Guid? clipId = null) =>
         ChooseNewFileAsync(name, extension,
             async options => (await owner.StorageProvider.SaveFilePickerAsync(options))?.TryGetLocalPath(),
-            () => ProjectSaveDialogs.AskNewExportDestinationAsync(owner));
+            () => ProjectSaveDialogs.AskNewExportDestinationAsync(owner), clipId);
 
     internal static async Task<string?> ChooseNewFileAsync(string name, string extension,
-        Func<FilePickerSaveOptions, Task<string?>> pick, Func<Task<bool>> chooseAnother)
+        Func<FilePickerSaveOptions, Task<string?>> pick, Func<Task<bool>> chooseAnother, Guid? clipId = null)
     {
         if (extension is not ("mp4" or "gif")) throw new ArgumentOutOfRangeException(nameof(extension));
         var options = new FilePickerSaveOptions
         {
             Title = Localization.LanguageManager.Instance.GetFormatted("ProjectExportSaveTitle", extension.ToUpperInvariant()),
-            SuggestedFileName = $"{ProjectNaming.FileStem(name)}_{DateTime.Now:yyyyMMdd_HHmmss}.{extension}",
+            SuggestedFileName = $"{ProjectNaming.SuggestedStem(name, DateTime.Now, clipId)}.{extension}",
             DefaultExtension = extension,
             FileTypeChoices = [new FilePickerFileType(extension.ToUpperInvariant()) { Patterns = [$"*.{extension}"] }],
             ShowOverwritePrompt = false

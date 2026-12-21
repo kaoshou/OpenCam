@@ -23,7 +23,7 @@ public sealed class ProjectGifExporter(IProjectMediaProcess process, GifExportOp
         using var directory = BoundDirectory.Open(outputDirectory);
         if (new DriveInfo(directory.CurrentPath).AvailableFreeSpace < checked(rawBytes * 3 + 64 * 1024 * 1024))
             throw new IOException("Insufficient space for GIF intermediates. Originals are unchanged.");
-        var prefix = $".opencam-gif-{exportId:N}-{Guid.NewGuid():N}";
+        var prefix = $".opencam-gif-{Guid.NewGuid().ToString("N")[..16]}";
         var rawName = prefix + ".rgb"; var partName = prefix + ".part";
         var paletteName = prefix + ".png"; var gifName = prefix + ".gif";
         var owned = new HashSet<string>(StringComparer.Ordinal);
@@ -117,8 +117,7 @@ public sealed class ProjectGifExporter(IProjectMediaProcess process, GifExportOp
             }
             Delete(rawName); Delete(paletteName);
             await renderSources.CheckBeforePublishAsync(ct);
-            var final = directory.PublishVerified(gifName,
-                $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{exportId:N}.gif");
+            var final = ProjectOutput.Publish(directory, gifName, snapshot.Name, ".gif");
             owned.Remove(gifName);
             progress.Report(1);
             return new(true, final, null);

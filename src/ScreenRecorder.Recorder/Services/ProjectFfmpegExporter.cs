@@ -29,7 +29,7 @@ public sealed partial class ProjectFfmpegExporter(IProjectMediaProcess process, 
         using var pointer = new ProjectPointerCompositor(plan, (source, token) => PointerTrackCursor.OpenAsync(owner, source, token));
         if (plan.FrameCount == 0) throw new InvalidOperationException("No retained video frames to export.");
         using var directory = BoundDirectory.Open(outputDirectory);
-        var prefix = $".opencam-export-{Guid.NewGuid():N}";
+        var prefix = $".opencam-export-{Guid.NewGuid().ToString("N")[..16]}";
         var videoName = prefix + ".h264";
         var audioName = prefix + ".pcm";
         var partName = prefix + ".part";
@@ -142,7 +142,7 @@ public sealed partial class ProjectFfmpegExporter(IProjectMediaProcess process, 
                 owned.Remove(name);
             }
             await renderSources.CheckBeforePublishAsync(ct);
-            var final = directory.PublishVerified(temporary, $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{exportId:N}.mp4");
+            var final = ProjectOutput.Publish(directory, temporary, snapshot.Name, ".mp4");
             owned.Remove(temporary);
             progress.Report(1);
             return new(true, final, null);

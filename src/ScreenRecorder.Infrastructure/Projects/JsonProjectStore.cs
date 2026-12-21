@@ -30,7 +30,7 @@ public sealed class JsonProjectStore : IProjectStore
         ct.ThrowIfCancellationRequested();
         var parent = BoundDirectory.Open(parentDirectory);
         BoundDirectory root;
-        try { root = parent.OpenChild($"OpenCam-{ProjectNaming.FileStem(name)}-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}", create: true, exclusive: true); }
+        try { root = ProjectOutput.CreateFolder(parent, ProjectNaming.Stem(name, DateTime.Now)); }
         catch { parent.Dispose(); throw; }
         FileStream? claim = null;
         try

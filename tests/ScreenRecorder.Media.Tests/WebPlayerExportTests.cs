@@ -36,6 +36,31 @@ public partial class RecordingEncoderLifecycleTests
 
 public sealed class WebPlayerExportTests
 {
+    [Fact]
+    public async Task CompactWebExportInsideLegacyProjectLeavesRoomForMediaAndJoinFiles()
+    {
+        var root = Directory.CreateTempSubdirectory("oc-web-");
+        try
+        {
+            const string title = "錄影專案 2026-12-18 13.58.33";
+            var legacy = Directory.CreateDirectory(Path.Combine(root.FullName,
+                "OpenCam-錄影專案 2026-12-18 13-58-33-20261218-135857-8e54b78792f04afa95ecd48de0e0af33"));
+            await using var owner = await new JsonProjectStore().CreateAsync(root.FullName, title);
+            var p = Fixture() with { ProjectId = owner.Current.ProjectId, Name = title };
+            var exporter = new ProjectWebPlayerExporter(new VideoFixtureExporter(false));
+            var result = await exporter.ExportAsync(owner, p, legacy.FullName, Guid.NewGuid(), new Progress<double>(), default);
+            Assert.True(result.Success, result.Error);
+            var folder = Path.GetDirectoryName(result.FinalPath)!;
+            Assert.Equal(legacy.Name, Directory.GetParent(folder)!.Name);
+            Assert.Matches(@"^Web-\d{8}-\d{4}$", Path.GetFileName(folder));
+            // 57 characters for the user's storage root including OpenCam Recordings.
+            var windowsLength = 57 + 1 + legacy.Name.Length + 1 + Path.GetFileName(folder).Length;
+            Assert.InRange(windowsLength + 1 + 60, 1, 259);
+            Assert.Equal(3, Directory.GetFiles(folder).Length);
+        }
+        finally { root.Delete(true); }
+    }
+
     [Theory]
     [InlineData("ja")]
     [InlineData("zh-CN")]

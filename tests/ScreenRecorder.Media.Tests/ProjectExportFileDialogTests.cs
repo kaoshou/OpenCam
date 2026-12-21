@@ -9,6 +9,23 @@ public sealed class ProjectExportFileDialogTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "opencam-export-picker-" + Guid.NewGuid().ToString("N"));
     public ProjectExportFileDialogTests() => Directory.CreateDirectory(_root);
 
+    [Theory]
+    [InlineData("錄影專案 2026-12-18 13.58.33", "mp4")]
+    [InlineData("Recording project 2026-12-18 13.58.33", "gif")]
+    [InlineData("録画プロジェクト 2026-12-18 13.58.33", "mp4")]
+    [InlineData("录制项目 2026-12-18 13.58.33", "gif")]
+    public async Task CompactSuggestionsDoNotRepeatDefaultTimestampOrAlterChosenName(string title, string extension)
+    {
+        var chosen = Path.Combine(_root, title + "." + extension);
+        var result = await ProjectExportFileDialog.ChooseNewFileAsync(title, extension, options =>
+        {
+            Assert.Matches(@"^\d{8}-\d{4}\." + extension + "$", options.SuggestedFileName);
+            return Task.FromResult<string?>(chosen);
+        }, () => Task.FromResult(false));
+        Assert.Equal(chosen, result);
+    }
+
+
     [Avalonia.Headless.XUnit.AvaloniaTheory]
     [InlineData(ScreenRecorder.Core.Localization.AppLanguage.ZhTw, true, "請選擇新檔名", "更換檔名")]
     [InlineData(ScreenRecorder.Core.Localization.AppLanguage.ZhTw, false, "請選擇新檔名", "取消")]

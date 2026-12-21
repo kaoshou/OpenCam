@@ -127,8 +127,7 @@ public sealed partial class ProjectFfmpegExporter
                     progress, streaming, sources, evidence, ct)) return null;
                 ct.ThrowIfCancellationRequested();
                 CheckBindings();
-                var path = directory.PublishVerified(temporary,
-                    $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{exportId:N}.mp4");
+                var path = ProjectOutput.Publish(directory, temporary, snapshot.Name, ".mp4");
                 owned.Remove(temporary);
                 progress.Report(1);
                 return new(true, path, null);
@@ -142,8 +141,7 @@ public sealed partial class ProjectFfmpegExporter
                     {
                         ct.ThrowIfCancellationRequested();
                         CheckBindings();
-                        var path = directory.PublishVerified(temporary,
-                            $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{exportId:N}.mp4");
+                        var path = ProjectOutput.Publish(directory, temporary, snapshot.Name, ".mp4");
                         owned.Remove(temporary);
                         progress.Report(1);
                         return new(true, path, null);
@@ -205,7 +203,7 @@ public sealed partial class ProjectFfmpegExporter
                 Log.Information("Project remux verification completed in {ElapsedMs}ms", watch.ElapsedMilliseconds);
                 ct.ThrowIfCancellationRequested();
                 CheckBindings();
-                var path = directory.PublishVerified(temporary, $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{exportId:N}.mp4");
+                var path = ProjectOutput.Publish(directory, temporary, snapshot.Name, ".mp4");
                 owned.Remove(temporary);
                 progress.Report(1);
                 return new(true, path, null);

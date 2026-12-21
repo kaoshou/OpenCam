@@ -49,8 +49,19 @@ internal sealed class RecordingContentExportJob : IRecordingExportProgress, IDis
                     if (!string.Equals(Path.GetFullPath(generatedDirectory.CurrentPath),
                         Path.GetFullPath(destination.CurrentPath), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
                         throw new InvalidDataException("Export destination changed.");
-                    // Atomic no-replace publication: a newly appeared file is never overwritten.
-                    result = result with { FinalPath = destination.PublishVerified(Path.GetFileName(generated), fileName!) };
+                    var leaf = Path.GetFileName(generated);
+                    if (string.Equals(leaf, fileName, StringComparison.Ordinal))
+                    {
+                        // Accepting the suggested filename can already yield the exact
+                        // destination. Check it without attempting a rename onto itself.
+                        using var published = destination.Read(leaf);
+                        if (published.Length == 0) throw new InvalidDataException("Cannot publish an empty output.");
+                    }
+                    else
+                    {
+                        // Keep explicit names strict if a file appeared after the picker closed.
+                        result = result with { FinalPath = destination.PublishVerified(leaf, fileName!) };
+                    }
                 }
                 if (!webPlayer && result.Success && !string.IsNullOrWhiteSpace(result.FinalPath))
                 {

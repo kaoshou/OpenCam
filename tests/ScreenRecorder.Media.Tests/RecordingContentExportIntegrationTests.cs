@@ -143,7 +143,7 @@ public sealed class RecordingContentExportIntegrationTests
                     File.Delete(intermediate);
                     Directory.CreateDirectory(intermediate);
                 }), default));
-            Assert.Empty(Directory.GetFiles(destination, "OpenCam_*.mp4"));
+            Assert.Empty(Directory.GetFiles(destination, "*.mp4"));
         }
         finally { root.Delete(true); }
     }

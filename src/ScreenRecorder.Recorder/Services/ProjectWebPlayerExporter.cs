@@ -19,8 +19,8 @@ public sealed class ProjectWebPlayerExporter(IRecordingContentExporter exporter,
         var html = ProjectWebPlayerDocument.CreateHtml(data);
         var script = ProjectWebPlayerDocument.CreateScript(data);
         using var parent = BoundDirectory.Open(directory);
-        var folderName = $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{id:N}";
-        using var folder = parent.OpenChild(folderName, create: true, exclusive: true);
+        var folderName = ProjectNaming.WebFolder(snapshot.Name, DateTime.Now);
+        using var folder = ProjectOutput.CreateFolder(parent, folderName);
         var owned = new HashSet<string>(StringComparer.Ordinal);
         var complete = false;
         async Task Write(string name, string content)

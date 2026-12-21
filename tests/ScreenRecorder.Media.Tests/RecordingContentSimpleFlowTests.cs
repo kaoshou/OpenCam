@@ -76,7 +76,7 @@ public sealed class RecordingContentSimpleFlowTests
             var output = coordinator.ExportStatus!.FinalPath!;
             Assert.Equal(0, media.VideoEncodeJobs);
             Assert.True(File.Exists(output));
-            Assert.StartsWith("OpenCam_Lesson - 課程_", Path.GetFileName(output));
+            Assert.Matches(@"^Lesson - 課程-\d{6}\.mp4$", Path.GetFileName(output));
             Assert.Equal(new ProjectCanvas(320, 240, new(60, 1)), coordinator.Current!.Canvas);
             var info = await new MediaFileProbe().ProbeAsync(output);
             Assert.True(info.IsValid);

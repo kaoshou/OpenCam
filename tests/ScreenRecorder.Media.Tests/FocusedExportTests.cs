@@ -57,9 +57,10 @@ public partial class RecordingEncoderLifecycleTests
         await vm.FinishAsync();
     }
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task FocusedNamedExportPublishesChosenNameWithoutOverwriting(bool collision)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task FocusedNamedExportPublishesChosenNameWithoutOverwriting(bool collision, bool alreadyNamed)
     {
         await using var scope = new RecordingScope();
         var folder = scope.Configuration.OutputDirectory;
@@ -68,7 +69,7 @@ public partial class RecordingEncoderLifecycleTests
         using var job = new RecordingContentExportJob(exporter, owner, owner.Current, folder,
             (_, _, _, _) => Task.CompletedTask, fileName: "chosen.mp4");
         await exporter.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        var generated = Path.Combine(folder, "generated.mp4");
+        var generated = Path.Combine(folder, alreadyNamed ? "chosen.mp4" : "generated.mp4");
         await File.WriteAllTextAsync(generated, "verified test bytes");
         var chosen = Path.Combine(folder, "chosen.mp4");
         if (collision) await File.WriteAllTextAsync(chosen, "keep me");
@@ -76,7 +77,7 @@ public partial class RecordingEncoderLifecycleTests
         await job.Completion.WaitAsync(TimeSpan.FromSeconds(3));
         Assert.True(job.Status.State == (collision ? RecordingExportState.Failed : RecordingExportState.Succeeded), job.Status.Error);
         Assert.Equal(collision ? "keep me" : "verified test bytes", await File.ReadAllTextAsync(chosen));
-        Assert.Equal(collision, File.Exists(generated));
+        Assert.Equal(collision || alreadyNamed, File.Exists(generated));
         if (!collision) Assert.Equal("chosen.mp4", Path.GetFileName(job.Status.FinalPath));
     }
 

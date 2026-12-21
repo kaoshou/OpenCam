@@ -1,6 +1,8 @@
 # OpenCam 完整使用說明（繁體中文）
 
-> 本說明適用於 OpenCam v1.5.1。Linux 版為 Beta。從 v1.4.1 升級後，原有的自訂快捷鍵會保留，請在「設定」確認暫停與繼續錄影的按鍵。
+> 本說明適用於 OpenCam v1.5.2。Linux 版為 Beta。從 v1.4.1 升級後，原有的自訂快捷鍵會保留，請在「設定」確認暫停與繼續錄影的按鍵。
+
+新專案與自動匯出的檔案會使用簡短名稱，重名時再加上 `-2`、`-3` 等編號。使用 v1.5.1 或更早版本建立的專案可直接開啟，無須重新命名。
 
 ## 錄影監看列
 
@@ -183,14 +185,14 @@ Windows 錄影所需的 Microsoft Visual C++ 執行階段隨套件提供；安�
 
 - Windows 10 或 Windows 11，x64。
 - 安裝版與免安裝版都已包含執行所需元件。
-- 在 [Releases](https://github.com/kaoshou/OpenCam/releases) 下載 `OpenCam_v1.5.1_Windows_x64_Setup.exe` 或 `OpenCam_v1.5.1_Windows_x64_Portable.zip`。檔名會標示版本、Windows 及 x64 架構。
+- 在 [Releases](https://github.com/kaoshou/OpenCam/releases) 下載 `OpenCam_v1.5.2_Windows_x64_Setup.exe` 或 `OpenCam_v1.5.2_Windows_x64_Portable.zip`。檔名會標示版本、Windows 及 x64 架構。
 - 系統音訊使用 Windows 音訊回送擷取；麥克風可在 OpenCam 中選擇。
 
 ### macOS
 
 - macOS 15 Sequoia 或以上。
 - 官方版本目前支援 Apple Silicon（arm64）；尚未提供 Intel Mac（x64）版本。
-- 在 [Releases](https://github.com/kaoshou/OpenCam/releases) 下載 `OpenCam_v1.5.1_macOS_arm64.dmg`；檔名中的 arm64 表示 Apple Silicon。
+- 在 [Releases](https://github.com/kaoshou/OpenCam/releases) 下載 `OpenCam_v1.5.2_macOS_arm64.dmg`；檔名中的 arm64 表示 Apple Silicon。
 - 第一次啟動後，請到「系統設定 → 隱私權與安全性」允許 OpenCam 使用：
   - 螢幕與系統音訊錄製
   - 麥克風（需要錄製麥克風時）
@@ -199,11 +201,11 @@ Windows 錄影所需的 Microsoft Visual C++ 執行階段隨套件提供；安�
 
 ### Linux Beta
 
-- 主要測試目標為 Ubuntu 24.04 LTS x64。下載後，在檔案所在的目錄執行 `sudo apt install ./OpenCam_v1.5.1_Linux_x64_Beta.deb`。Ubuntu 25.04 曾進行相依性處理，但已於 2026-01-15 終止支援，不建議新安裝或作為正式工作環境。其他發行版尚未列為支援。
+- 主要測試目標為 Ubuntu 24.04 LTS x64。下載後，在檔案所在的目錄執行 `sudo apt install ./OpenCam_v1.5.2_Linux_x64_Beta.deb`。Ubuntu 25.04 曾進行相依性處理，但已於 2026-01-15 終止支援，不建議新安裝或作為正式工作環境。其他發行版尚未列為支援。
 - APT 會處理相依套件；安裝後從應用程式選單開啟「OpenCam」，不需手動執行腳本。請勿以 root 執行程式。既有測試版可直接升級，套件 ID 為 `opencam-beta`。
 - X11 支援螢幕／區域錄影、虛擬教鞭、螢幕註記及全域快捷鍵。Wayland 請先選擇螢幕，並在系統視窗授權錄影，再於縮圖選取所需範圍；舊桌面座標不會直接沿用。授權失效或來源改變時需重新選擇螢幕。
 - Wayland 目前不提供教鞭、桌面註記與全域快捷鍵。Linux 使用 CPU 編碼；其他發行版、不同硬體與縮放尚未完整驗證，請先短錄確認畫面、聲音與匯出。
-- 免安裝封存檔為 `OpenCam_v1.5.1_Linux_x64_Beta.tar.gz`，完整解壓後依內附說明操作。移除安裝版可用 `sudo apt remove opencam-beta`，不刪除個人專案與錄影。
+- 免安裝封存檔為 `OpenCam_v1.5.2_Linux_x64_Beta.tar.gz`，完整解壓後依內附說明操作。移除安裝版可用 `sudo apt remove opencam-beta`，不刪除個人專案與錄影。
 
 ## 2. 快速開始
 

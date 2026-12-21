@@ -3,12 +3,61 @@ using System.Text.Json;
 using System.Diagnostics;
 using ScreenRecorder.Core.Projects;
 using ScreenRecorder.Infrastructure.Projects;
+using ScreenRecorder.Infrastructure.Session;
 
 namespace ScreenRecorder.Core.Tests;
 
 [Collection("Process spawning")]
 public sealed class ProjectStoreTests : IDisposable
 {
+    [Theory]
+    [InlineData("錄影專案 2026-12-18 13.58.33")]
+    [InlineData("2026-12-18 13-58-33")]
+    [InlineData("同一門課的錄製專案名稱很長而且還有很多補充說明")]
+    public async Task CompactProjectFoldersPreserveTitleAndSeparateRepeatedRecordings(string title)
+    {
+        var store = new JsonProjectStore();
+        await using var first = await store.CreateAsync(_root, title);
+        await using var second = await store.CreateAsync(_root, title);
+        Assert.NotEqual(first.ProjectDirectory, second.ProjectDirectory);
+        Assert.Equal(title, first.Current.Name);
+        Assert.Equal(title, second.Current.Name);
+        Assert.InRange(Path.GetFileName(first.ProjectDirectory).Length, 1, 22);
+        if (title.StartsWith("同一門課", StringComparison.Ordinal))
+            Assert.Equal(Path.GetFileName(first.ProjectDirectory) + "-2", Path.GetFileName(second.ProjectDirectory));
+    }
+
+    [Theory]
+    [InlineData(".mp4")]
+    [InlineData(".gif")]
+    public async Task CompactConcurrentExportsKeepExistingFileAndBothNewOutputs(string extension)
+    {
+        const string title = "教學";
+        using var root = BoundDirectory.Open(_root);
+        var stem = ProjectNaming.Stem(title, DateTime.Now);
+        var existing = Path.Combine(_root, stem + extension);
+        await File.WriteAllTextAsync(existing, "original");
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<string> Publish(string content)
+        {
+            var temp = content + ".part";
+            await File.WriteAllTextAsync(Path.Combine(_root, temp), content);
+            await start.Task;
+            return ProjectOutput.Publish(root, temp, title, extension);
+        }
+
+        var first = Publish("first");
+        var second = Publish("second");
+        start.SetResult();
+        var paths = await Task.WhenAll(first, second);
+        Assert.Equal("original", await File.ReadAllTextAsync(existing));
+        Assert.Equal("first", await File.ReadAllTextAsync(paths[0]));
+        Assert.Equal("second", await File.ReadAllTextAsync(paths[1]));
+        Assert.Equal(new[] { stem + "-2" + extension, stem + "-3" + extension },
+            paths.Select(Path.GetFileName).Order().ToArray());
+        Assert.Empty(Directory.GetFiles(_root, "*.part"));
+    }
+
     [Fact]
     public async Task ExplicitBackupRecoveryPreservesDamagedBytes_ThenAllowsSaving()
     {

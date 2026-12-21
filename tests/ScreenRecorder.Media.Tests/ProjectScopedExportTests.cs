@@ -43,6 +43,7 @@ public sealed class ProjectScopedExportTests
                 Assert.DoesNotContain(RecordingExportPhase.Verifying, progress.Phases);
                 Assert.True(result.Success, result.Error);
                 Assert.EndsWith(".gif", result.FinalPath);
+                Assert.InRange(Path.GetFileName(result.FinalPath)!.Length, 1, 26);
                 using var gif = File.OpenRead(result.FinalPath!);
                 var info = GifStructureReader.Read(gif);
                 Assert.Equal(30, info.DurationCentiseconds);

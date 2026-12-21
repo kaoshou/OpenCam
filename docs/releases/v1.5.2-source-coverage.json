@@ -1,0 +1,13 @@
+{
+  "version": "1.5.2",
+  "status": "policy-approved",
+  "reviewedBy": "Codex technical inventory review of OpenCam v1.5.2 against v1.5.1, 2026-12-22",
+  "deliveryManifest": "SOURCE-COVERAGE.json",
+  "checks": [
+    "The OBS, FFmpeg and x264 pins, native recording code, platform media recipes and package dependencies are unchanged from v1.5.1.",
+    "The tagged source includes the managed project and export naming changes, collision handling and regression tests. The release workflows and native build inputs are unchanged.",
+    "The release must retain the original OBS and platform media source bundles, patches, build recipes and checksums alongside the tagged application source.",
+    "Verify the Linux source bundle and both Linux binaries against the packaging manifest before consolidation. Require SHA-256 checks for all five application downloads and the assembled source archive.",
+    "This inventory covers technical source delivery only. It does not certify legal compliance or physical-device acceptance."
+  ]
+}

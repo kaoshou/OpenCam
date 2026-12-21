@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text;
 using ScreenRecorder.Core.Projects;
+using ScreenRecorder.Infrastructure.Projects;
 using ScreenRecorder.Infrastructure.Session;
 using ScreenRecorder.Media.Projects;
 using Serilog;
@@ -116,8 +117,7 @@ public sealed partial class ProjectFfmpegExporter
             foreach (var name in names.Where(n => n != temporary)) Remove(name);
             ct.ThrowIfCancellationRequested();
             checkBindings();
-            var path = directory.PublishVerified(temporary,
-                $"OpenCam_{ProjectNaming.FileStem(snapshot.Name)}_{DateTime.Now:yyyyMMdd_HHmmss}_{exportId:N}.mp4");
+            var path = ProjectOutput.Publish(directory, temporary, snapshot.Name, ".mp4");
             owned.Remove(temporary);
             progress.Report(1);
             return new(true, path, null);
