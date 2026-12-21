@@ -267,7 +267,10 @@ public sealed partial class ProjectMediaJob
         // time base even in the private spool: rounding every packet to 22 ms
         // otherwise inflates a long concat input by minutes before final mux.
         // Retain the legacy padding guard for the other copy modes.
-        var stamp = exactClock ? "setts=ts=N*1024:duration=1024:time_base=1/48000"
+        // FFmpeg 8.1+ rescales setts expressions from the input time base.
+        // Establish 48 kHz first so N*1024 and duration are always in samples,
+        // including on older builds which evaluate them on the output clock.
+        var stamp = exactClock ? "setts=time_base=1/48000,setts=ts=N*1024:duration=1024"
             : "setts=ts=N*ceil(1024/(48000*TB)):duration=ceil(1024/(48000*TB))";
         // Input seek is coarse. Output seek selects the exact first AAC packet
         // by its verified Matroska timestamp, including any discarded priming.

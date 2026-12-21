@@ -318,7 +318,9 @@ public partial class ProjectConcatExportTests
         }
         public Task RunStreamingAsync(ProjectMediaJob job, FileStream file, Func<Stream, CancellationToken, Task> read, CancellationToken ct)
         {
-            if (job.FileDescriptorArguments().Contains("-interleaved_read") && ++Checks == 1)
+            // Only a smart mux can exercise the smart-join retry. Low-core
+            // hosts intentionally take the normalized-audio path instead.
+            if (Muxes > 0 && job.FileDescriptorArguments().Contains("-interleaved_read") && ++Checks == 1)
                 throw new InvalidDataException("stream 1, contradictionary STSC and STCO");
             return ((IProjectStreamingMediaProcess)inner).RunStreamingAsync(job, file, read, ct);
         }
@@ -345,12 +347,22 @@ public partial class ProjectConcatExportTests
             {
                 var relative = $"sources/{frequency}.mkv";
                 var path = Path.Combine(owner.ProjectDirectory, relative);
+                var encoded = Path.Combine(root.FullName, $"{frequency}-encoded.mkv");
+                // Match live AAC packets without the encoder skip metadata that
+                // some FFmpeg versions add to a freshly encoded Matroska track.
+                var audio = Path.Combine(root.FullName, $"{frequency}.aac");
                 await RecordingContentExportIntegrationTests.Run(ffmpeg, [
-                    "-f", "lavfi", "-i", "color=blue:s=64x36:r=20:d=32",
                     "-f", "lavfi", "-i", $"sine=f={frequency}:r=48000:d=31.94", "-ac", "2",
-                    "-c:v", "libx264", "-bf", "0", "-c:a", "aac",
-                    "-bsf:a", "setts=time_base=1/1000:ts=trunc(N*1024/48):duration=21",
-                    "-bsf:v", "setts=time_base=1/1000:ts=21+N*50:duration=50",
+                    "-c:a", "aac", "-f", "adts", audio]);
+                await RecordingContentExportIntegrationTests.Run(ffmpeg, [
+                    "-f", "lavfi", "-i", "color=blue:s=64x36:r=20:d=32", "-i", audio,
+                    "-c:v", "libx264", "-bf", "0", "-c:a", "copy", encoded]);
+                // Apply setts to Matroska's millisecond clock. Encoder time bases
+                // differ between FFmpeg builds and cannot be assumed to be ms.
+                await RecordingContentExportIntegrationTests.Run(ffmpeg, [
+                    "-i", encoded, "-c", "copy",
+                    "-bsf:a", "setts=ts=trunc(N*1024/48):duration=21",
+                    "-bsf:v", "setts=ts=21+N*50:duration=50",
                     "-avoid_negative_ts", "disabled", path]);
                 expected.AddRange(await VideoPacketHashes(path));
                 var bytes = await File.ReadAllBytesAsync(path);
@@ -386,6 +398,11 @@ public partial class ProjectConcatExportTests
                 Assert.True(result.Success, result.Error);
                 if (Environment.ProcessorCount >= 4)
                     Assert.True(log.ToString().Contains("Smart join verified"), log.ToString());
+                if (badIndex && Environment.ProcessorCount < 4)
+                {
+                    Assert.Equal(0, fault.Muxes);
+                    Assert.Equal(0, fault.Checks);
+                }
                 if (badIndex && Environment.ProcessorCount >= 4)
                 {
                     Assert.Equal(2, fault.Muxes);
