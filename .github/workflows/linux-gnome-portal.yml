@@ -37,7 +37,7 @@ jobs:
           path: |
             ${{ runner.temp }}/opencam-linux/ffmpeg-prefix
             ${{ runner.temp }}/opencam-linux/evidence/ffmpeg
-          key: opencam-ubuntu24-x64-media-v1-${{ hashFiles('scripts/linux/build-app-media.sh') }}
+          key: opencam-ubuntu24-x64-media-v1-${{ hashFiles('scripts/linux/build-app-media.sh', 'scripts/linux/obs-source-inputs.mjs') }}
           fail-on-cache-miss: true
       - name: Build current native helper against unchanged pinned OBS
         env:
@@ -52,7 +52,7 @@ jobs:
       - name: Build actual managed IPC/private-client/engine acceptance probe
         run: |
           dotnet publish tests/ScreenRecorder.LinuxPortalProbe/ScreenRecorder.LinuxPortalProbe.csproj -c Release -r linux-x64 --self-contained true -p:OpenCamNativeOnlyTest=true -m:1 -o "$RUNNER_TEMP/portal-publish" > "$RUNNER_TEMP/gnome-evidence/managed-build.log" 2>&1
-          node scripts/linux/assemble-app.mjs "$RUNNER_TEMP/portal-publish" "$RUNNER_TEMP/obs-stage" "$RUNNER_TEMP/opencam-linux/ffmpeg-prefix" "$RUNNER_TEMP/managed-portal" "$GITHUB_SHA" 1.2.0
+          node scripts/linux/assemble-app.mjs "$RUNNER_TEMP/portal-publish" "$RUNNER_TEMP/obs-stage" "$RUNNER_TEMP/opencam-linux/ffmpeg-prefix" "$RUNNER_TEMP/managed-portal" "$GITHUB_SHA" "$(cat VERSION)"
       - name: Exercise actual GNOME compositor and portal chooser
         env:
           OPENCAM_DISPOSABLE_CI_DESKTOP: '1'

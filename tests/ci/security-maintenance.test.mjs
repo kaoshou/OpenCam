@@ -39,3 +39,10 @@ test('media checks ignore other branches, compare patch numbers numerically and 
   assert.match(read('.github/workflows/linux-app-test.yml'), /key: .*hashFiles\(.*obs-source-inputs\.mjs/);
   assert.ok(read('scripts/linux/package-verified-app.sh').includes(revision));
 });
+
+test('GNOME acceptance restores the exact same FFmpeg cache as Linux packaging', () => {
+  const key = name => read('.github/workflows/' + name + '.yml')
+    .match(/key: opencam-ubuntu24-x64-media-.*$/m)?.[0];
+  assert.ok(key('linux-app-test'));
+  assert.equal(key('linux-gnome-portal'), key('linux-app-test'));
+});
