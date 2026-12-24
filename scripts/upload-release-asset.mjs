@@ -8,6 +8,9 @@ export function assertImmutableAsset(local,remote){
   if(!/^[a-f0-9]{64}$/.test(local)||!/^sha256:[a-f0-9]{64}$/.test(remote))throw Error('Invalid asset digest');
   if(remote!=='sha256:'+local)throw Error('Existing Release asset has different bytes; refusing replacement');
 }
+export function assertMatchingDraft(release, tag){
+  if(release.draft !== true || release.tag_name !== tag)throw Error('Only a matching draft may receive assets');
+}
 export function releaseApiPath(repo,apiUrl){
   const prefix=`https://api.github.com/repos/${repo}/releases/`;
   if(typeof apiUrl!=='string'||!apiUrl.startsWith(prefix)||!/^\d+$/.test(apiUrl.slice(prefix.length)))
@@ -29,6 +32,7 @@ export async function uploadReleaseAsset(tag,path,repo=process.env.GH_REPO){
   const apiUrl=execFileSync('gh',['release','view',tag,'--repo',repo,'--json','apiUrl','--jq','.apiUrl'],{encoding:'utf8'}).trim();
   const endpoint=releaseApiPath(repo,apiUrl);
   const release=JSON.parse(execFileSync('gh',['api',endpoint],{encoding:'utf8'}));
+  assertMatchingDraft(release, tag);
   const existing=release.assets.find(asset=>asset.name===name);
   if(existing){
     assertImmutableAsset(local,existing.digest??await remoteHash(repo,existing.id));

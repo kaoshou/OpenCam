@@ -16,16 +16,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: '10.0.404'
       - name: Check package, geometry and real-frame verifier contracts
         run: node --test scripts/linux/gnome-teaching*.test.mjs
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: OpenCam-v1.2.0-Ubuntu24.04-x64-Test-10e239f98d44cbabac3708e08c857ee8fcbb9787
           run-id: 41228953165
@@ -61,7 +61,7 @@ jobs:
           OPENCAM_TEACHING_MANAGED_TEST: ${{ runner.temp }}/managed-teaching/ScreenRecorder.LinuxTeachingProbe
         run: |
           timeout 180 dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash scripts/linux/test-gnome-teaching.sh "$RUNNER_TEMP/app" "$RUNNER_TEMP/teaching-evidence"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: GNOME-teaching-feasibility-${{ github.sha }}

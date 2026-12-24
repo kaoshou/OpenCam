@@ -427,7 +427,7 @@ Open **Settings → About → Support and diagnostics** to open the log folder, 
 
 Environment info includes the version, package platform, operating system, runtime and editor IPC round-trip timing aggregates from this application session. These timings are not video frame rates or capture performance. Copying environment info does not copy log contents. Diagnostic exports additionally include app logs from the last four days, up to 2 MiB each; oversized, linked or unreadable logs are omitted, with a collection summary inside the archive. Choose a new `.zip` filename; existing files are never overwritten.
 
-Recordings, audio, subtitles, projects and settings files are not collected, and nothing is uploaded automatically. **Logs may still contain paths, device names and other private information. Review the archive before sharing it.**
+Recordings, audio, subtitles, projects and settings files are not collected, and nothing is uploaded automatically. **Exported logs retain only timestamps, severity, selected events and metrics. Original logs remain unchanged and may contain private information. Review the archive before sharing it.**
 
 ### Default Output Locations
 

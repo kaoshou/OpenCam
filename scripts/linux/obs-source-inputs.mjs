@@ -58,10 +58,10 @@ export async function validateLinuxObsInputs(input) {
   return { revision: obsRevision, obsVersion: '33.0.0', platform: 'linux-x64' };
 }
 export async function validateLinuxFfmpegInputs(input) {
-  const revision = '1041abdc962f4cc4f394aa8de9dc5236c0c3b9e7';
+  const revision = 'b591b1fc0f69af869a2462963b96ef8aeeb456b6';
   await validateSourceInputs(input, revision);
   await access(resolve(input.sourceRoot, 'configure'));
-  return { revision, ffmpegVersion: 'n8.1.3', platform: 'linux-x64' };
+  return { revision, ffmpegVersion: 'n8.1.4', platform: 'linux-x64' };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {

@@ -27,8 +27,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         id: dotnet8
         with:
           dotnet-version: '10.0.404'
@@ -42,7 +42,7 @@ jobs:
           if ($policy.sdk.version -cne $env:VALIDATION_DOTNET_SDK -or $policy.sdk.rollForward -cne 'disable') { throw 'SDK pin mismatch.' }
           $selected = dotnet --version
           if ($LASTEXITCODE -ne 0 -or $selected -cne $env:VALIDATION_DOTNET_SDK) { throw 'Validation did not select the exact installed SDK 10.' }
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
       - name: Compile helper and run native protocol tests
@@ -100,7 +100,7 @@ jobs:
           if ((Get-Content native-results/packaged-invalid-arguments.log -Raw).Trim() -cne 'ERROR Expected monitor crop and rate arguments') { throw 'Packaged helper argument diagnostics changed.' }
           exit 0
       - name: Preserve development validation package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: editable-pointer-windows-validation-${{ github.sha }}
           path: validation-package/
@@ -108,7 +108,7 @@ jobs:
           if-no-files-found: error
       - name: Preserve native diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: editable-pointer-native-foundation
           path: |

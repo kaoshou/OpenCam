@@ -62,7 +62,7 @@ public sealed class SupportDiagnosticsTests : IDisposable
         await SupportDiagnostics.ExportAsync(logs, output, "environment", _today);
         using var archive = ZipFile.OpenRead(output);
         using var reader = new StreamReader(archive.GetEntry("logs/app-20261104.log")!.Open());
-        Assert.Equal("active log", await reader.ReadToEndAsync());
+        Assert.Equal(string.Empty, await reader.ReadToEndAsync()); // Unstructured text is private.
         await writer.WriteAsync(" still writing"u8.ToArray());
     }
 
@@ -100,6 +100,30 @@ public sealed class SupportDiagnosticsTests : IDisposable
         await SupportDiagnostics.ExportAsync(Path.Combine(_root, "missing"), output, "environment", _today);
         using var archive = ZipFile.OpenRead(output); Assert.Equal(2, archive.Entries.Count);
     }
+    [Fact]
+    public async Task SharedLogsRetainOnlyKnownEventsAndMetricsWithoutModifyingOriginals()
+    {
+        var log = Path.Combine(_root, "app-20261104.log");
+        const string prefix = "2026-11-04 10:20:30.123 +08:00 [ERR] ";
+        var raw = prefix + @"Recording native startup: code=capture_start_timeout, path=C:\Users\私密\course, microphone=Alice" +
+            "\r\n   at Private.Name() in /Users/alice/school.cs\n" +
+            prefix + "Project export timing; exportId=secret; elapsedMs=123; completed=True\n" +
+            prefix + "Project=PrivateLesson device=秘密 /home/student/token email=a@b.com\n" +
+            new string('x', 66000) + "SENSITIVE\n";
+        await File.WriteAllTextAsync(log, raw);
+        var output = Path.Combine(_root, "support.zip");
+        await SupportDiagnostics.ExportAsync(_root, output, "summary", _today);
+        using var archive = ZipFile.OpenRead(output);
+        using var reader = new StreamReader(archive.GetEntry("logs/app-20261104.log")!.Open());
+        var shared = await reader.ReadToEndAsync();
+        Assert.Contains("capture_start_timeout", shared);
+        Assert.Contains("elapsedMs=123", shared);
+        Assert.Contains("completed=True", shared);
+        foreach (var secret in new[] { "私密", "Alice", "Private", "/Users", "secret", "秘密", "/home", "a@b.com", "SENSITIVE" })
+            Assert.DoesNotContain(secret, shared);
+        Assert.Equal(raw, await File.ReadAllTextAsync(log));
+    }
+
     public void Dispose() => Directory.Delete(_root, true);
     [System.Runtime.InteropServices.DllImport("libc", SetLastError = true)]
     private static extern int link(string existing, string destination);

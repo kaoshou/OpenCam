@@ -27,11 +27,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         id: source-cache
         with:
           path: |
@@ -41,7 +41,7 @@ jobs:
       - name: Preserve pinned OBS dependency source recipes patches and recursive submodules
         if: steps.source-cache.outputs.cache-hit != 'true'
         run: node scripts/collect-obs-corresponding-sources.mjs obs-sources
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: obs-corresponding-sources-${{ github.sha }}
           path: |
@@ -53,7 +53,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - name: Verify the media tool source revision
@@ -69,7 +69,7 @@ jobs:
           fi
           test "$(git rev-parse HEAD)" = "$REQUESTED_REVISION"
           echo "SOURCE_REVISION=$REQUESTED_REVISION" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
       - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e
@@ -85,7 +85,7 @@ jobs:
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-meson
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         id: owned-tools-cache
         with:
           path: owned-media-tools
@@ -96,7 +96,7 @@ jobs:
         run: bash scripts/build-ffmpeg-windows.sh owned-media-tools
       - name: Verify owned tools and real MP4 GIF output
         run: node scripts/check-owned-media-tools.mjs owned-media-tools win-x64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: owned-windows-media-${{ github.sha }}
           path: owned-media-tools/
@@ -107,7 +107,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - name: Verify Windows source and use the exact tagged player template
@@ -127,10 +127,10 @@ jobs:
           fi
           test "$(git rev-parse HEAD)" = "$REQUESTED_REVISION"
           echo "SOURCE_REVISION=$REQUESTED_REVISION" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         id: dotnet8
         with:
           dotnet-version: '10.0.404'
@@ -147,7 +147,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/prepare-obs-validation.mjs obs-inputs
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: owned-windows-media-${{ github.sha }}
           path: owned-media-tools
@@ -255,7 +255,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Installer failed.' }
       - name: Upload official Windows installer and portable
         if: inputs.release_package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: OpenCam-v${{ env.OPENCAM_VERSION }}-Windows-x64
           if-no-files-found: error
@@ -264,7 +264,7 @@ jobs:
             ${{ env.WINDOWS_PORTABLE }}
       - name: Upload Windows portable user-test ZIP (not a Release)
         if: ${{ !inputs.release_package }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: OpenCam-Windows-NativeOnly-User-Test-${{ github.sha }}
           path: OpenCam_v*_Windows_x64_NativeOnly_Test_*.zip
@@ -272,7 +272,7 @@ jobs:
           retention-days: 14
       - name: Preserve diagnostics and owned native build evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: obs-core-windows-evidence-${{ github.sha }}-${{ github.run_attempt }}
           retention-days: 7
@@ -300,11 +300,11 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: '10.0.404'
       - name: Acquire checksum-pinned Apple Silicon runtime and sources
@@ -320,7 +320,7 @@ jobs:
         run: bash scripts/build-ffmpeg-macos-arm64.sh "$RUNNER_TEMP/publish"
       - name: Preserve exact macOS media-tool sources independently
         run: tar -czf macOS-Media-SOURCES.tar.gz -C "$RUNNER_TEMP/publish" ffmpeg-notices
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: macos-media-sources-${{ github.sha }}
           path: macOS-Media-SOURCES.tar.gz
@@ -344,10 +344,10 @@ jobs:
         run: |
           export PATH="$RUNNER_TEMP/bundle/OpenCam.app/Contents/MacOS:$PATH"
           test "$(command -v ffmpeg)" = "$RUNNER_TEMP/bundle/OpenCam.app/Contents/MacOS/ffmpeg"
-          dotnet test tests/ScreenRecorder.Media.Tests/ScreenRecorder.Media.Tests.csproj -c Release -m:1 /nodeReuse:false --filter 'FullyQualifiedName~ProjectExportStrategyTests|FullyQualifiedName~ProjectConcatExportTests' --logger trx --results-directory macos-package-results
+          dotnet test tests/ScreenRecorder.Media.Tests/ScreenRecorder.Media.Tests.csproj -c Release -m:1 /nodeReuse:false --filter 'FullyQualifiedName~ProjectExportStrategyTests|FullyQualifiedName~ProjectConcatExportTests|FullyQualifiedName~ProjectPcmExportTests' --logger trx --results-directory macos-package-results
       - name: Preserve packaged macOS export diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: macos-packaged-export-${{ github.sha }}-${{ github.run_attempt }}
           path: macos-package-results/
@@ -369,14 +369,14 @@ jobs:
           hdiutil verify "$MACOS_DMG"
       - name: Upload official macOS disk image
         if: inputs.release_package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: OpenCam-v${{ env.OPENCAM_VERSION }}-macOS-arm64
           if-no-files-found: error
           path: ${{ env.MACOS_DMG }}
       - name: Upload macOS Apple Silicon test application (not a Release)
         if: ${{ !inputs.release_package }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: OpenCam-macOS-arm64-User-Test-${{ github.sha }}
           path: |
@@ -393,12 +393,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         id: dotnet8
         with:
           dotnet-version: '10.0.404'
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
       - name: Install Ubuntu FFmpeg test prerequisites
@@ -427,7 +427,7 @@ jobs:
           dotnet test tests/ScreenRecorder.Media.Tests/ScreenRecorder.Media.Tests.csproj -c Release -m:1 /nodeReuse:false --filter '(FullyQualifiedName~ScreenRecorder.Media.Tests.Obs&FullyQualifiedName!~ObsNativeAcceptanceTests)|FullyQualifiedName~RecordingDisplayIdentityTests|FullyQualifiedName~ProjectExportStrategyTests|FullyQualifiedName~ProjectConcatExportTests' --logger trx --results-directory obs-managed-results
       - name: Preserve portable managed diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: obs-core-managed-${{ matrix.os }}-${{ github.sha }}-${{ github.run_attempt }}
           path: obs-managed-results/

@@ -25,13 +25,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout Source Code
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
     - name: Setup .NET 10
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
       with:
         dotnet-version: '10.0.404'
     - name: Setup Node.js 22
-      uses: actions/setup-node@v7
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       with:
         node-version: '22'
         cache: npm
@@ -55,7 +55,7 @@ jobs:
         dotnet test ScreenRecorder.sln -c Release --no-build --no-restore -m:1 /nodeReuse:false --logger trx --results-directory test-results
     - name: Preserve test evidence
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: test-evidence-portable-${{ github.run_attempt }}
         path: test-results/
@@ -69,7 +69,7 @@ jobs:
         npm test --prefix website
         node --test tests/web-player/player.test.mjs
         node --test tests/ci/*.test.mjs
-        node --test tests/scripts/release-delivery.test.mjs tests/scripts/test-instructions.test.mjs tests/scripts/release-source-assembly.test.mjs tests/scripts/release-source-provision.test.mjs
+        node --test tests/scripts/release-asset-upload.test.mjs tests/scripts/release-delivery.test.mjs tests/scripts/test-instructions.test.mjs tests/scripts/release-source-assembly.test.mjs tests/scripts/release-source-provision.test.mjs
         node --test tests/scripts/third-party-notice-profile.test.mjs tests/scripts/linux-runtime-notices.test.mjs
         node --test tests/scripts/obs-source-delivery.test.mjs
 
@@ -77,13 +77,13 @@ jobs:
     runs-on: windows-latest
     steps:
     - name: Checkout Source Code
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
     - name: Setup .NET 10
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
       with:
         dotnet-version: '10.0.404'
     - name: Setup Node.js 22
-      uses: actions/setup-node@v7
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       with:
         node-version: '22'
     - name: Verify annotation input on the Windows desktop
@@ -106,7 +106,7 @@ jobs:
         dotnet test ScreenRecorder.sln -c Release --no-restore -m:1 /nodeReuse:false --logger trx --results-directory test-results
     - name: Preserve test evidence
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: test-evidence-windows-${{ github.run_attempt }}
         path: test-results/
@@ -117,13 +117,13 @@ jobs:
     runs-on: macos-15
     steps:
     - name: Checkout Source Code
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
     - name: Setup .NET 10
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
       with:
         dotnet-version: '10.0.404'
     - name: Setup Node.js 22
-      uses: actions/setup-node@v7
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       with:
         node-version: '22'
         cache: npm
@@ -138,7 +138,7 @@ jobs:
         dotnet test ScreenRecorder.sln -c Release --no-restore -m:1 /nodeReuse:false --logger trx --results-directory test-results
     - name: Preserve test evidence
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: test-evidence-macos-${{ github.run_attempt }}
         path: test-results/
@@ -178,10 +178,10 @@ jobs:
       RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
     steps:
     - name: Checkout Source Code
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
     - name: Setup Node.js for artifact names
-      uses: actions/setup-node@v7
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       with:
         node-version: '22'
 
@@ -197,19 +197,19 @@ jobs:
         test "$(git rev-parse "refs/opencam-release-verification/$RELEASE_TAG^{commit}")" = "$GITHUB_SHA"
 
     - name: Download Windows Builds
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: OpenCam-v${{ env.OPENCAM_VERSION }}-Windows-x64
         path: release-assets/windows
 
     - name: Download macOS DMG
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: OpenCam-v${{ env.OPENCAM_VERSION }}-macOS-arm64
         path: release-assets/macos
 
     - name: Download verified Linux Beta and corresponding sources
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: OpenCam-Linux-Beta-${{ github.sha }}
         path: release-assets/linux
@@ -223,15 +223,15 @@ jobs:
         test -s "$LINUX_CHECKSUMS"
         sha256sum --check "$LINUX_CHECKSUMS"
 
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: obs-corresponding-sources-${{ github.sha }}
         path: source-inputs/obs
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: owned-windows-media-${{ github.sha }}
         path: source-inputs/windows
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: macos-media-sources-${{ github.sha }}
         path: source-inputs/macos
@@ -258,6 +258,8 @@ jobs:
         if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
           gh release create "$RELEASE_TAG" --verify-tag --draft --notes-file "docs/releases/$RELEASE_TAG.md" --title "OpenCam $RELEASE_TAG"
         fi
+
+        test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true || { echo "Refusing to modify a published Release"; exit 1; }
 
         upload_asset() {
           local asset="$1"

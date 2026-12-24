@@ -727,7 +727,7 @@ public partial class LocalizationService
         ["SupportExport"] = "导出诊断数据…",
         ["SupportCheckUpdates"] = "检查更新",
         ["SupportUpdateHint"] = "在浏览器打开官方版本页面，不会自动下载或安装。",
-        ["SupportPrivacy"] = "诊断数据只包含环境摘要与最近四天的应用日志（每个文件最多 2 MiB，过大或无法读取时跳过），不包含录制、音频、字幕、项目或设置文件。日志可能含文件路径与设备名称，分享前请先检查；不会自动上传。",
+        ["SupportPrivacy"] = "诊断数据只包含环境摘要与最近四天的应用日志（每个文件最多 2 MiB，过大或无法读取时跳过），不包含录制、音频、字幕、项目或设置文件。导出日志仅保留时间、级别、部分事件及数据，分享前请先检查；不会自动上传。",
         ["SupportCopied"] = "已复制环境信息，不含日志内容。",
         ["SupportOpened"] = "已打开日志文件夹。",
         ["SupportUpdateOpened"] = "已打开官方版本页面，请与当前版本比较。",

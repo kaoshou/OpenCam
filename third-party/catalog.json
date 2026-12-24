@@ -25,17 +25,17 @@
     {
       "path": "licenses/FFmpeg-LICENSE.md",
       "sha256": "cb48bf09a11f5fb576cddb0431c8f5ed0a60157a9ec942adffc13907cbe083f2",
-      "source": "https://raw.githubusercontent.com/FFmpeg/FFmpeg/n7.1.2/LICENSE.md"
+      "source": "https://raw.githubusercontent.com/FFmpeg/FFmpeg/n7.1.6/LICENSE.md"
     },
     {
       "path": "licenses/GPL-2.0.txt",
       "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
-      "source": "https://raw.githubusercontent.com/FFmpeg/FFmpeg/n7.1.2/COPYING.GPLv2"
+      "source": "https://raw.githubusercontent.com/FFmpeg/FFmpeg/n7.1.6/COPYING.GPLv2"
     },
     {
       "path": "licenses/GPL-3.0.txt",
       "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
-      "source": "https://raw.githubusercontent.com/FFmpeg/FFmpeg/n7.1.2/COPYING.GPLv3"
+      "source": "https://raw.githubusercontent.com/FFmpeg/FFmpeg/n7.1.6/COPYING.GPLv3"
     },
     {
       "path": "licenses/HarfBuzzSharp-LICENSE.txt",

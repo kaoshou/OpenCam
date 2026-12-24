@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Dependency security audit
+on:
+  schedule:
+    - cron: '23 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          global-json-file: global.json
+      - name: Audit direct and transitive NuGet dependencies
+        run: |
+          dotnet restore ScreenRecorder.sln --configfile scripts/nuget-release-audit.config --no-http-cache -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1903,NU1904,NU1905
+          node scripts/check-nuget-vulnerabilities.mjs ScreenRecorder.sln
+      - name: Audit JavaScript dependencies including development tools
+        if: ${{ !cancelled() }}
+        run: |
+          result=0
+          for project in website tests/browser; do
+            npm audit --prefix "$project" --package-lock-only --ignore-scripts --audit-level=high || result=1
+          done
+          exit "$result"
+      - name: Check media patch versions and pinned Actions
+        if: ${{ !cancelled() }}
+        run: |
+          node --test tests/ci/security-maintenance.test.mjs
+          node scripts/check-media-updates.mjs

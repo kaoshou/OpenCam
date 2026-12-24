@@ -14,7 +14,7 @@ namespace ScreenRecorder.Media.Tests;
 
 public class ProjectPcmExportTests(ITestOutputHelper output)
 {
-    [NativeMediaTheory]
+    [Theory]
     [InlineData("single")]
     [InlineData("join")]
     [InlineData("aac-join")]
@@ -28,7 +28,9 @@ public class ProjectPcmExportTests(ITestOutputHelper output)
         {
             var ffmpeg = FFmpegDiscovery.FindFFmpegExecutable()!;
             IProjectMediaProcess process = OperatingSystem.IsWindows()
-                ? new WindowsProjectMediaProcess(ffmpeg) : new MacProjectMediaProcess(ffmpeg);
+                ? new WindowsProjectMediaProcess(ffmpeg)
+                : OperatingSystem.IsLinux() ? new ScreenRecorder.Platform.Linux.LinuxProjectMediaProcess(ffmpeg)
+                : new MacProjectMediaProcess(ffmpeg);
             await using var owner = await new JsonProjectStore().CreateAsync(root.FullName, "marker test");
             var parts = new List<ProjectSource>();
             var clips = new List<ProjectClip>();

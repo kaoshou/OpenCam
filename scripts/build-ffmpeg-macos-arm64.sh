@@ -18,8 +18,8 @@ output_dir="$(cd "$output_input" && pwd)"
 build_root="$(mktemp -d)"
 trap 'rm -rf "$build_root"' EXIT
 
-ffmpeg_version="7.1.2"
-ffmpeg_sha256="089bc60fb59d6aecc5d994ff530fd0dcb3ee39aa55867849a2bbc4e555f9c304"
+ffmpeg_version="7.1.6"
+ffmpeg_sha256="d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f"
 x264_commit="b35605ace3ddf7c1a5d67a2eb553f034aef41d55"
 x264_sha256="cd71a7515b0e9a012e1ac9b1f8415bebcaf6fc97d4db32286642ac4c0fbe24f9"
 deployment_target="13.0"

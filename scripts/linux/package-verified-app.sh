@@ -16,7 +16,7 @@ done <<< "$artifact_names"
 [[ "$tested_revision" =~ ^[a-f0-9]{40}$ && "$(git rev-parse HEAD)" == "$tested_revision" ]] || exit 2
 [[ -d "$package_directory" && ! -e "$artifact_directory" ]] || exit 2
 test "$(git -C "$obs_source" rev-parse HEAD)" = 72e86655715d9a25d69ce446aa4dd44ba58e10d2
-test "$(git -C "$ffmpeg_source" rev-parse HEAD)" = 1041abdc962f4cc4f394aa8de9dc5236c0c3b9e7
+test "$(git -C "$ffmpeg_source" rev-parse HEAD)" = b591b1fc0f69af869a2462963b96ef8aeeb456b6
 mkdir "$artifact_directory" "$package_directory/linux-notices"
 cp LICENSE NOTICE.md THIRD-PARTY-NOTICES.md "$package_directory/"
 cp src/ScreenRecorder.UI/Assets/app_icon.png "$package_directory/app-icon.png"
@@ -35,7 +35,7 @@ cp /usr/share/doc/libsimde-dev/copyright "$package_directory/linux-notices/obs-e
 cp /usr/share/doc/uthash-dev/copyright "$package_directory/linux-notices/obs-embedded/uthash-copyright.txt"
 cp "$ffmpeg_source/COPYING.GPLv2" "$ffmpeg_source/COPYING.GPLv3" "$ffmpeg_source/COPYING.LGPLv2.1" "$package_directory/linux-notices/"
 node scripts/linux/copy-runtime-notices.mjs "$package_directory/linux-notices" "$publish_assets"
-printf 'OpenCam %s Linux Beta\nCommit: %s\nOBS: 72e86655715d9a25d69ce446aa4dd44ba58e10d2\nFFmpeg: 1041abdc962f4cc4f394aa8de9dc5236c0c3b9e7\nSource archives and build scripts accompany this package. OS libraries (including x264, PulseAudio, PipeWire, Mesa) are supplied by Ubuntu, not redistributed here.\n' "$OPENCAM_VERSION" "$tested_revision" > "$package_directory/SOURCE.txt"
+printf 'OpenCam %s Linux Beta\nCommit: %s\nOBS: 72e86655715d9a25d69ce446aa4dd44ba58e10d2\nFFmpeg: b591b1fc0f69af869a2462963b96ef8aeeb456b6\nSource archives and build scripts accompany this package. OS libraries (including x264, PulseAudio, PipeWire, Mesa) are supplied by Ubuntu, not redistributed here.\n' "$OPENCAM_VERSION" "$tested_revision" > "$package_directory/SOURCE.txt"
 source_directory="$artifact_directory/corresponding-source"
 mkdir "$source_directory"
 mkdir "$source_directory/ubuntu-build-headers"
@@ -45,7 +45,7 @@ dpkg-query -W libsimde-dev uthash-dev > "$source_directory/ubuntu-build-headers/
 cp "$package_directory/linux-notices/obs-embedded/SIMDe-copyright.txt" "$package_directory/linux-notices/obs-embedded/uthash-copyright.txt" "$source_directory/ubuntu-build-headers/"
 git archive --format=tar.gz -o "$source_directory/OpenCam-$tested_revision.tar.gz" "$tested_revision"
 git -C "$obs_source" archive --format=tar.gz -o "$source_directory/OBS-72e8665.tar.gz" HEAD
-git -C "$ffmpeg_source" archive --format=tar.gz -o "$source_directory/FFmpeg-1041abd.tar.gz" HEAD
+git -C "$ffmpeg_source" archive --format=tar.gz -o "$source_directory/FFmpeg-b591b1f.tar.gz" HEAD
 cp "$package_directory/SOURCE.txt" "$source_directory/"
 node scripts/linux/build-deb.mjs "$package_directory" "$artifact_directory/$LINUX_DEB" "$OPENCAM_VERSION" "$tested_revision"
 tar -czf "$artifact_directory/$LINUX_ARCHIVE" -C "$package_directory" .

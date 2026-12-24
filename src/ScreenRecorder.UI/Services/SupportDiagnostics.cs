@@ -58,15 +58,12 @@ internal static class SupportDiagnostics
                         {
                             var length = source.Length;
                             if (length > MaximumLogBytes) { omitted++; continue; }
-                            using var target = zip.CreateEntry("logs/" + leaf, CompressionLevel.Fastest).Open();
-                            // Copy only the length observed at open; a live log can keep growing.
-                            var buffer = new byte[65536];
-                            while (length > 0)
-                            {
-                                var count = await source.ReadAsync(buffer.AsMemory(0, (int)Math.Min(length, buffer.Length)), ct);
-                                if (count == 0) break;
-                                await target.WriteAsync(buffer.AsMemory(0, count), ct); length -= count;
-                            }
+                            // Limit even an actively growing log to its observed size.
+                            var buffer = new byte[(int)length];
+                            var count = await source.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken: ct);
+                            if (count != length) { omitted++; continue; }
+                            var summaryText = SharedLogSummary.Format(buffer, ct);
+                            await AddTextAsync(zip, "logs/" + leaf, summaryText, ct);
                             included++;
                         }
                     }
@@ -75,7 +72,7 @@ internal static class SupportDiagnostics
                     "OpenCam diagnostics — review before sharing. No files are uploaded automatically.\n" +
                     "Contains an environment summary and up to four recent app logs (maximum 2 MiB each).\n" +
                     "Recordings, audio, subtitles, projects and settings are not collected.\n" +
-                    "Logs may contain file paths, device names and other private details. This is NOT an anonymized archive.\n" +
+                    "Logs only retain timestamps, levels, selected events and metrics. Local logs are unchanged.\n" +
                     $"Included logs: {included}; unavailable/oversized/unsafe logs omitted: {omitted}.\n", ct);
             }
         }
