@@ -47,10 +47,13 @@ public class ProjectPcmExportTests(ITestOutputHelper output)
                 const string impulse = @"0.85*eq(mod(n\,48000)\,12000)";
                 var signal = scenario == "aac-join"
                     ? $"{impulse}+0.1*sin(2*PI*440*t)|{impulse}+0.1*sin(2*PI*880*t)" : impulse;
+                // aevalsrc defaults to double precision. The private Linux build decodes
+                // float32 and int16 PCM, so negotiate float32 inside the fixture graph.
+                var sourceFormat = OperatingSystem.IsLinux() ? ",aformat=sample_fmts=flt" : "";
                 // Movement exercises the encoder. The square identifies the clip on every frame.
                 await RecordingContentExportIntegrationTests.Run(ffmpeg, ["-f", "lavfi", "-i",
                     $"testsrc2=size={width}x{height}:rate=30:duration=4",
-                    "-f", "lavfi", "-i", "aevalsrc=" + signal + ":s=48000:d=4",
+                    "-f", "lavfi", "-i", "aevalsrc=" + signal + ":s=48000:d=4" + sourceFormat,
                     "-vf", $"drawbox=x=0:y=0:w=64:h=64:color={(i == 0 ? "red" : "blue")}:t=fill",
                     "-c:v", "libx264", "-bf", "0", "-c:a", audioCodec,
                     ..(scenario == "aac-join" ? new[] { "-live", "1" } : Array.Empty<string>()), path]);

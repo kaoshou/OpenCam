@@ -80,29 +80,31 @@ public class RecordingStartCoordinatorTests
     public async Task UnresponsiveRecorder_ReturnsUnconfirmedWithoutDeclaringFailure()
     {
         var pipeName = "OcSt" + Guid.NewGuid().ToString("N")[..10];
-        await using var server = new NamedPipeIpcServer(pipeName, IpcKey, async message =>
+        // Remain unresponsive until the assertion completes. A fixed sleep could
+        // expire before the test's timeout continuation ran on a busy runner.
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new NamedPipeIpcServer(pipeName, IpcKey, async _ =>
         {
-            if (message.MessageType == "StartRecording")
-            {
-                await Task.Delay(1200);
-                return new IpcResponse { Success = true, SessionId = "session-1" };
-            }
-
-            return TelemetryResponse(RecordingState.Recording);
+            await release.Task;
+            return new IpcResponse { Success = true, SessionId = "session-1" };
         });
         server.Start();
         await using var client = new NamedPipeIpcClient(pipeName, IpcKey);
         var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            var states = new List<RecordingPreparationState>();
+            var result = await RecordingStartCoordinator.StartAsync(
+                client, new RecordingConfiguration(), 150, () => false,
+                confirmationTimeout: TimeSpan.FromMilliseconds(150), reportState: states.Add)
+                .WaitAsync(TimeSpan.FromSeconds(3));
 
-        var states = new List<RecordingPreparationState>();
-        var result = await RecordingStartCoordinator.StartAsync(
-            client, new RecordingConfiguration(), 150, () => false,
-            confirmationTimeout: TimeSpan.FromMilliseconds(150), reportState: states.Add);
-
-        Assert.False(result.Success);
-        Assert.True(result.StatusUnconfirmed);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1));
-        Assert.Equal(RecordingPreparationState.Unconfirmed, states.Last());
+            Assert.False(result.Success);
+            Assert.True(result.StatusUnconfirmed);
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1));
+            Assert.Equal(RecordingPreparationState.Unconfirmed, states.Last());
+        }
+        finally { release.TrySetResult(); }
     }
 
     private static IpcResponse TelemetryResponse(RecordingState state, string? error = null) =>
