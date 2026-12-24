@@ -112,10 +112,13 @@ public sealed class SupportDiagnosticsTests : IDisposable
             new string('x', 66000) + "SENSITIVE\n";
         await File.WriteAllTextAsync(log, raw);
         var output = Path.Combine(_root, "support.zip");
-        await SupportDiagnostics.ExportAsync(_root, output, "summary", _today);
+        var preview = await SupportDiagnostics.ExportAsync(_root, output, "summary", _today);
         using var archive = ZipFile.OpenRead(output);
         using var reader = new StreamReader(archive.GetEntry("logs/app-20261104.log")!.Open());
         var shared = await reader.ReadToEndAsync();
+        Assert.Equal(shared, preview["logs/app-20261104.log"]);
+        Assert.Equal("summary", preview["environment.txt"]);
+        Assert.Equal(archive.Entries.Count, preview.Count);
         Assert.Contains("capture_start_timeout", shared);
         Assert.Contains("elapsedMs=123", shared);
         Assert.Contains("completed=True", shared);

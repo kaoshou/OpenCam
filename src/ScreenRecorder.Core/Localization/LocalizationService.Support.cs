@@ -17,6 +17,7 @@ public partial class LocalizationService
             ("SupportOpened", "已開啟日誌資料夾。", "Log folder opened.", "ログフォルダーを開きました。"),
             ("SupportUpdateOpened", "已開啟官方版本頁面，請與目前版本比較。", "Official releases page opened. Compare it with your current version.", "公式リリースページを開きました。現在のバージョンと比較してください。"),
             ("SupportBusy", "正在整理診斷資料…", "Preparing diagnostics…", "診断情報を準備しています…"),
+            ("SupportPreview", "預覽已匯出的診斷資料", "Preview exported diagnostics", "出力した診断情報をプレビュー"),
             ("SupportSaved", "診斷資料已儲存，尚未分享；請先檢查壓縮檔內容。", "Diagnostics saved, not shared. Review the archive before sharing.", "診断情報を保存しました。まだ共有されていません。共有前に内容を確認してください。"),
             ("SupportFailed", "無法完成操作，請確認儲存位置、檔案權限，或改用新的檔名。", "Unable to complete the action. Check the location and permissions, or choose a new filename.", "操作を完了できません。保存先と権限を確認するか、新しいファイル名を指定してください。"),
             ("SupportUnavailable", "目前無法使用剪貼簿或系統開啟功能。", "The clipboard or system opener is unavailable.", "クリップボードまたはシステムの起動機能を使用できません。"),

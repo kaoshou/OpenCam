@@ -732,6 +732,7 @@ public partial class LocalizationService
         ["SupportOpened"] = "已打开日志文件夹。",
         ["SupportUpdateOpened"] = "已打开官方版本页面，请与当前版本比较。",
         ["SupportBusy"] = "正在整理诊断数据…",
+        ["SupportPreview"] = "预览已导出的诊断数据",
         ["SupportSaved"] = "诊断数据已保存，尚未分享；请先检查压缩包内容。",
         ["SupportFailed"] = "无法完成操作，请确认保存位置、文件权限，或改用新的文件名。",
         ["SupportUnavailable"] = "当前无法使用剪贴板或系统打开功能。",

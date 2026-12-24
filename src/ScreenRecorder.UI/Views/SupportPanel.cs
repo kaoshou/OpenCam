@@ -16,6 +16,7 @@ public sealed class SupportPanel : Border
 {
     private readonly StackPanel _body = new() { Spacing = 10 };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+    private Expander? _preview;
     private LanguageManager Strings => LanguageManager.Instance;
     private CancellationTokenSource? _exportCancellation;
 
@@ -25,12 +26,13 @@ public sealed class SupportPanel : Border
         CornerRadius = new(10); Padding = new(16, 13); Child = _body;
         Build();
         AttachedToVisualTree += (_, _) => { Strings.PropertyChanged += OnLanguageChanged; Build(); };
-        DetachedFromVisualTree += (_, _) => { Strings.PropertyChanged -= OnLanguageChanged; _exportCancellation?.Cancel(); };
+        DetachedFromVisualTree += (_, _) => { Strings.PropertyChanged -= OnLanguageChanged; _exportCancellation?.Cancel(); ClearPreview(); };
     }
 
     private void OnLanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Build();
     private void Build()
     {
+        ClearPreview();
         _body.Children.Clear();
         _body.Children.Add(new TextBlock { Text = Strings["SupportTitle"], FontSize = 13, FontWeight = FontWeight.Bold, Foreground = Brush.Parse("#0F172A") });
         var buttons = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -81,6 +83,26 @@ public sealed class SupportPanel : Border
         await clipboard.SetTextAsync(SupportDiagnostics.EnvironmentSummary());
         _status.Text = Strings["SupportCopied"];
     }
+    private void ClearPreview()
+    {
+        if (_preview is not null) _body.Children.Remove(_preview);
+        _preview = null;
+    }
+
+    internal void ShowPreview(IReadOnlyDictionary<string, string> files)
+    {
+        ClearPreview();
+        var lines = new ListBox { Height = 220, FontSize = 12 };
+        AutomationProperties.SetName(lines, Strings["SupportPreview"]);
+        ScrollViewer.SetHorizontalScrollBarVisibility(lines, Avalonia.Controls.Primitives.ScrollBarVisibility.Auto);
+        _preview = new Expander { Header = Strings["SupportPreview"], Content = lines,
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        // Render only visible rows, from the exact strings written. Never reopen the destination or raw logs.
+        _preview.Expanding += (_, _) => lines.ItemsSource ??= files.SelectMany(file =>
+            file.Value.Split('\n').Prepend("— " + file.Key + " —")).ToArray();
+        _body.Children.Add(_preview);
+    }
+
     private async Task ExportAsync()
     {
         if (_exportCancellation is not null) return;
@@ -98,10 +120,13 @@ public sealed class SupportPanel : Border
             if (file is null) return;
             var path = file.TryGetLocalPath();
             if (path is null) { _status.Text = Strings["SupportUnavailable"]; return; }
+            ClearPreview();
             _status.Text = Strings["SupportBusy"];
             var summary = SupportDiagnostics.EnvironmentSummary();
-            await Task.Run(() => SupportDiagnostics.ExportAsync(SupportDiagnostics.LogDirectory, path, summary, DateTime.Today, cancellation.Token), cancellation.Token);
+            var preview = await Task.Run(() => SupportDiagnostics.ExportAsync(SupportDiagnostics.LogDirectory, path, summary, DateTime.Today, cancellation.Token), cancellation.Token);
+            if (cancellation.IsCancellationRequested) return;
             _status.Text = Strings["SupportSaved"];
+            ShowPreview(preview);
         }
         finally { _exportCancellation = null; IsEnabled = true; }
     }

@@ -25,7 +25,7 @@ internal static class SupportDiagnostics
             ScreenRecorder.UI.Projects.EditorRequestMetrics.Shared.Describe();
     }
 
-    internal static async Task ExportAsync(string logDirectory, string destination, string summary, DateTime today,
+    internal static async Task<IReadOnlyDictionary<string, string>> ExportAsync(string logDirectory, string destination, string summary, DateTime today,
         CancellationToken ct = default)
     {
         var full = Path.GetFullPath(destination);
@@ -33,6 +33,7 @@ internal static class SupportDiagnostics
             throw new IOException("Choose a new .zip file.");
         using var parent = BoundDirectory.Open(Path.GetDirectoryName(full)!);
         var name = Path.GetFileName(full);
+        var preview = new Dictionary<string, string>();
         var created = false;
         try
         {
@@ -40,7 +41,13 @@ internal static class SupportDiagnostics
             {
                 created = true;
                 using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
-                await AddTextAsync(zip, "environment.txt", summary, ct);
+                async Task AddTextAsync(string entryName, string text, CancellationToken token)
+                {
+                    using var stream = zip.CreateEntry(entryName, CompressionLevel.Fastest).Open();
+                    await stream.WriteAsync(Encoding.UTF8.GetBytes(text), token);
+                    preview.Add(entryName, text);
+                }
+                await AddTextAsync("environment.txt", summary, ct);
                 var included = 0; var omitted = 0;
                 if (Directory.Exists(logDirectory))
                 {
@@ -63,12 +70,12 @@ internal static class SupportDiagnostics
                             var count = await source.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken: ct);
                             if (count != length) { omitted++; continue; }
                             var summaryText = SharedLogSummary.Format(buffer, ct);
-                            await AddTextAsync(zip, "logs/" + leaf, summaryText, ct);
+                            await AddTextAsync("logs/" + leaf, summaryText, ct);
                             included++;
                         }
                     }
                 }
-                await AddTextAsync(zip, "README.txt",
+                await AddTextAsync("README.txt",
                     "OpenCam diagnostics — review before sharing. No files are uploaded automatically.\n" +
                     "Contains an environment summary and up to four recent app logs (maximum 2 MiB each).\n" +
                     "Recordings, audio, subtitles, projects and settings are not collected.\n" +
@@ -83,11 +90,6 @@ internal static class SupportDiagnostics
                 catch (Exception cleanup) { Serilog.Log.Warning(cleanup, "Could not remove incomplete diagnostics archive"); }
             throw;
         }
-    }
-
-    private static async Task AddTextAsync(ZipArchive zip, string name, string text, CancellationToken ct)
-    {
-        using var output = zip.CreateEntry(name, CompressionLevel.Fastest).Open();
-        await output.WriteAsync(Encoding.UTF8.GetBytes(text), ct);
+        return preview;
     }
 }

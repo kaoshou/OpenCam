@@ -43,6 +43,17 @@ public sealed class SupportPanelTests
                     Assert.InRange(origin.X + button.Bounds.Width, 0, panel.Bounds.Width + 1);
                 }
                 Assert.Contains(panel.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == LanguageManager.Instance["SupportPrivacy"]);
+                var label = LanguageManager.Instance["SupportPreview"];
+                Assert.NotEqual("SupportPreview", label);
+                Assert.DoesNotContain(panel.GetVisualDescendants().OfType<Expander>(), e => Equals(e.Header, label));
+                panel.ShowPreview(new Dictionary<string, string> { ["environment.txt"] = "sample" });
+                window.UpdateLayout();
+                var preview = Assert.Single(panel.GetVisualDescendants().OfType<Expander>(), e => Equals(e.Header, label));
+                Assert.False(preview.IsExpanded);
+                preview.IsExpanded = true;
+                window.UpdateLayout();
+                var lines = Assert.IsType<ListBox>(preview.Content);
+                Assert.Equal("sample", lines.Items[1]);
                 if (Environment.GetEnvironmentVariable("OPENCAM_SUPPORT_SCREENSHOT_DIR") is { } directory)
                 {
                     Directory.CreateDirectory(directory);
