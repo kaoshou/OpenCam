@@ -7,6 +7,13 @@
 
 OpenCam 是 Windows、macOS 與 Linux（Beta）桌面螢幕錄影工具，讓你錄影、剪輯，再繼續錄影。錄影片段與剪輯保存在可重開的專案中，需要時可輸出 MP4、GIF 或附帶章節與字幕的網頁播放器。
 
+## v1.5.3 更新重點
+
+- 匯出診斷 ZIP 時，日誌只保留時間、等級、部分事件與數據。儲存後可直接預覽內容，再決定是否分享。
+- 更新 Windows、macOS 與 Linux 的 FFmpeg 媒體工具，保留原有錄影設定。
+
+[v1.5.3 完整更新說明](docs/releases/v1.5.3.md)
+
 ## v1.5.2 更新重點
 
 - 縮短新錄影專案、MP4、GIF 和網頁播放器的預設名稱，降低在多層資料夾中匯出時因路徑過長而失敗的風險。
@@ -179,6 +186,13 @@ OpenCam 自有原始碼採 [GNU Affero General Public License v3.0 或後續版�
 [Official website](https://kaoshou.github.io/OpenCam/) | [Download latest](https://github.com/kaoshou/OpenCam/releases/latest) | [User guide](docs/USER_GUIDE.en-US.md)
 
 OpenCam is a desktop screen recorder for Windows, macOS and Linux (Beta). Record, edit, and continue recording in a project you can save and reopen, then export MP4, GIF, or a Web player with chapters and captions.
+
+### What's new in v1.5.3
+
+- Exported diagnostic logs retain only timestamps, severity levels, selected events and metrics. Preview the saved ZIP before deciding whether to share it.
+- Updated FFmpeg media tools on Windows, macOS and Linux while preserving recording preferences.
+
+[Full v1.5.3 release notes](docs/releases/v1.5.3.md)
 
 ### What's new in v1.5.2
 

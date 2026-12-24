@@ -1,0 +1,13 @@
+{
+  "version": "1.5.3",
+  "status": "policy-approved",
+  "reviewedBy": "Codex technical inventory review of OpenCam v1.5.3 against v1.5.2, 2026-12-25",
+  "deliveryManifest": "SOURCE-COVERAGE.json",
+  "checks": [
+    "Keep the verified OBS archives, recipes, patches, helper headers and recursive dependencies. OBS and x264 pins have not changed.",
+    "Verify the Windows FFmpeg 8.1.4 source archive against scripts/windows-media-sources.lock.json and the macOS FFmpeg 7.1.6 archive against scripts/build-ffmpeg-macos-arm64.sh. Retain both build recipes and corresponding dependencies.",
+    "Linux FFmpeg n8.1.4 is pinned to b591b1fc0f69af869a2462963b96ef8aeeb456b6. Verify the Linux sources and both binaries against the Linux delivery checksums.",
+    "Retain the application source, diagnostic privacy changes and regression tests. Verify SHA-256 for all five application downloads and the consolidated source archive before publication.",
+    "This technical source inventory does not certify legal compliance or physical-device acceptance."
+  ]
+}

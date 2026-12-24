@@ -1,6 +1,6 @@
 # OpenCam Complete User Guide (English)
 
-> This guide covers OpenCam v1.5.2. Linux is in beta. Upgrading from v1.4.1 preserves custom shortcuts. Check Settings for your pause and resume key.
+> This guide covers OpenCam v1.5.3. Linux is in beta. Upgrading from v1.4.1 preserves custom shortcuts. Check Settings for your pause and resume key.
 
 New projects and automatic exports use shorter names. OpenCam adds `-2`, `-3` and so on only when a name is taken. Projects created in v1.5.1 or earlier open without renaming.
 
